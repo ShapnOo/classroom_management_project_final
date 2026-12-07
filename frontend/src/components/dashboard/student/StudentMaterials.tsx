@@ -127,6 +127,7 @@ export default function StudentMaterials() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedFileType, setSelectedFileType] = useState("All");
+  const [selectedCourseCode, setSelectedCourseCode] = useState("All");
 
   // In-App Slide & PDF Presenter modal
   const [presenterMaterial, setPresenterMaterial] = useState<any | null>(null);
@@ -139,6 +140,10 @@ export default function StudentMaterials() {
   const [isCopied, setIsCopied] = useState(false);
 
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      const courseParam = new URLSearchParams(window.location.search).get("course");
+      if (courseParam) setSelectedCourseCode(courseParam);
+    }
     loadMaterials();
   }, []);
 
@@ -184,9 +189,17 @@ export default function StudentMaterials() {
     });
   }, [materials]);
 
+  const courseOptions = useMemo(() => {
+    const codes = Array.from(
+      new Set(formattedMaterials.map((m) => m.courseCode).filter((c) => c && c !== "Course"))
+    );
+    return ["All", ...codes];
+  }, [formattedMaterials]);
+
   const filtered = useMemo(() => {
     return formattedMaterials.filter((m) => {
       if (selectedFileType !== "All" && m.fileType !== selectedFileType) return false;
+      if (selectedCourseCode !== "All" && m.courseCode !== selectedCourseCode) return false;
 
       if (!searchQuery.trim()) return true;
       const q = searchQuery.toLowerCase();
@@ -197,7 +210,7 @@ export default function StudentMaterials() {
         m.fileName.toLowerCase().includes(q)
       );
     });
-  }, [formattedMaterials, selectedFileType, searchQuery]);
+  }, [formattedMaterials, selectedFileType, selectedCourseCode, searchQuery]);
 
   const getFileIcon = (type: string) => {
     switch (type) {
@@ -298,22 +311,39 @@ export default function StudentMaterials() {
         </div>
       </div>
 
-      {/* ── Filter Pills ───────────────────────────────────────────────────── */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-        {["All", "Slides", "PDF", "Code", "Notebook"].map((type) => (
-          <button
-            key={type}
-            type="button"
-            onClick={() => setSelectedFileType(type)}
-            className={`px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-              selectedFileType === type
-                ? "bg-brand-dark text-white shadow-xs"
-                : "bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200"
-            }`}
+      {/* ── Filter Pills & Course Selector ─────────────────────────────────── */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-1">
+        <div className="flex items-center gap-2 overflow-x-auto scrollbar-none">
+          {["All", "Slides", "PDF", "Code", "Notebook"].map((type) => (
+            <button
+              key={type}
+              type="button"
+              onClick={() => setSelectedFileType(type)}
+              className={`px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer shrink-0 ${
+                selectedFileType === type
+                  ? "bg-brand-dark text-white shadow-xs"
+                  : "bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200"
+              }`}
+            >
+              {type}
+            </button>
+          ))}
+        </div>
+
+        {courseOptions.length > 1 && (
+          <select
+            value={selectedCourseCode}
+            onChange={(e) => setSelectedCourseCode(e.target.value)}
+            aria-label="Filter by course"
+            className="px-3 py-1.5 text-xs font-bold bg-white border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-dark/20 cursor-pointer"
           >
-            {type}
-          </button>
-        ))}
+            {courseOptions.map((code) => (
+              <option key={code} value={code}>
+                {code === "All" ? "All Enrolled Courses" : code}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
 
       {/* ── Materials Grid ─────────────────────────────────────────────────── */}
@@ -433,6 +463,7 @@ export default function StudentMaterials() {
           courseTitle={presenterMaterial?.courseTitle}
           courseCode={presenterMaterial?.courseCode}
           teacherName={presenterMaterial?.uploaderName}
+          readOnly={true}
         />
       )}
 

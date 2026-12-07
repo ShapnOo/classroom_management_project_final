@@ -364,6 +364,13 @@ export default function StudentDashboard() {
 
                     <div className="flex items-center gap-2">
                       <Link
+                        href={`/dashboard/student/classrooms/${cls.id}`}
+                        className="px-2.5 py-1.5 rounded-lg bg-brand-dark text-white hover:bg-slate-800 text-[11px] font-semibold flex items-center gap-1 transition-colors"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Open</span>
+                      </Link>
+                      <Link
                         href={`/dashboard/student/materials`}
                         className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 text-[11px] font-semibold flex items-center gap-1 transition-colors"
                       >

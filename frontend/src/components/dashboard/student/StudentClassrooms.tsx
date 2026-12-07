@@ -218,6 +218,13 @@ export default function StudentClassrooms() {
                       <td className="py-2.5 px-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
                           <Link
+                            href={`/dashboard/student/classrooms/${cls.id}`}
+                            className="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 rounded-lg text-[11px] font-bold transition-colors inline-flex items-center gap-1"
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                            Open
+                          </Link>
+                          <Link
                             href="/dashboard/student/materials"
                             className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[11px] font-bold transition-colors inline-flex items-center gap-1"
                           >
@@ -329,7 +336,15 @@ export default function StudentClassrooms() {
                 </div>
 
                 {/* Action Buttons */}
-                <div className="mt-3.5 pt-2.5 border-t border-slate-200/80 flex items-center justify-between gap-2">
+                <div className="mt-3.5 pt-2.5 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
+                  <Link
+                    href={`/dashboard/student/classrooms/${cls.id}`}
+                    className="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 rounded-lg text-xs font-bold transition-colors flex items-center gap-1"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Open Classroom</span>
+                  </Link>
+
                   <Link
                     href="/dashboard/student/materials"
                     className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition-colors flex items-center gap-1"
