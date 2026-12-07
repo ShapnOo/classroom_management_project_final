@@ -542,7 +542,10 @@ export async function resetAndSeedInitialData() {
       { id: crypto.randomUUID(), course_id: SEED_IDS.COURSE_305, topic: 'Functional Dependencies & Normalization', week: 2, sub_topics: ['1NF, 2NF, 3NF', 'Boyce-Codd Normal Form', 'Lossless Joins'], teacher_status: 'done', admin_status: 'Published' },
       { id: crypto.randomUUID(), course_id: SEED_IDS.COURSE_305, topic: 'Indexing, B+ Trees & Transactions', week: 3, sub_topics: ['B+ Tree Indexing', 'ACID Properties', '2-Phase Locking'], teacher_status: 'current', admin_status: 'Published' },
       { id: crypto.randomUUID(), course_id: SEED_IDS.COURSE_412, topic: 'Microservices & Enterprise Architecture', week: 1, sub_topics: ['Monolith vs Microservices', 'API Gateway', 'CQRS & Event Sourcing'], teacher_status: 'done', admin_status: 'Published' },
-      { id: crypto.randomUUID(), course_id: SEED_IDS.COURSE_425, topic: 'Heuristic Search & Admissible Cost', week: 1, sub_topics: ['A* Search', 'Manhattan Distance Heuristic', 'Graph Traversal'], teacher_status: 'done', admin_status: 'Published' }
+      { id: crypto.randomUUID(), course_id: SEED_IDS.COURSE_425, topic: 'Heuristic Search & Admissible Cost', week: 1, sub_topics: ['A* Search', 'Manhattan Distance Heuristic', 'Graph Traversal'], teacher_status: 'done', admin_status: 'Published' },
+      { id: crypto.randomUUID(), course_id: SEED_IDS.COURSE_201, topic: 'Asymptotic Analysis & Linked Structures', week: 1, sub_topics: ['Big-O Notation', 'Singly & Doubly Linked Lists', 'Stacks & Queues'], teacher_status: 'done', admin_status: 'Published' },
+      { id: crypto.randomUUID(), course_id: SEED_IDS.COURSE_201, topic: 'Trees, BST & AVL Rotations', week: 2, sub_topics: ['Binary Search Trees', 'AVL Balance Factors', 'Heap Operations'], teacher_status: 'current', admin_status: 'Published' },
+      { id: crypto.randomUUID(), course_id: SEED_IDS.COURSE_499, topic: 'Research Proposal & Literature Review', week: 1, sub_topics: ['Problem Formulation', 'IEEE Citation Style', 'Methodology Design'], teacher_status: 'done', admin_status: 'Published' }
     ];
 
     for (const s of syllabusData) {
@@ -696,6 +699,54 @@ export async function resetAndSeedInitialData() {
         file: "A_Star_Heuristics_Manual.pdf",
         type: "application/pdf",
         size: "2.8 MB",
+        lastSlide: 1,
+        totalSlides: 1
+      },
+      {
+        id: "mat-ds-pptx-1",
+        cls: SEED_IDS.CLS_3,
+        course: SEED_IDS.COURSE_201,
+        title: "Data Structures, Trees & Dynamic Recurrences",
+        desc: "Interactive slides on balanced binary trees, recursion trees, and amortized complexity.",
+        file: "Dynamic_Programming_Advanced.pptx",
+        type: "Slides",
+        size: "4.2 MB",
+        lastSlide: 10,
+        totalSlides: 22
+      },
+      {
+        id: "mat-ds-pdf-1",
+        cls: SEED_IDS.CLS_3,
+        course: SEED_IDS.COURSE_201,
+        title: "Divide & Conquer and Graph Algorithms Handbook",
+        desc: "Complete reference guide covering trees, graphs, and traversal algorithms.",
+        file: "Greedy_and_DP_Algorithms.pdf",
+        type: "application/pdf",
+        size: "3.1 MB",
+        lastSlide: 1,
+        totalSlides: 1
+      },
+      {
+        id: "mat-ds-cpp-1",
+        cls: SEED_IDS.CLS_3,
+        course: SEED_IDS.COURSE_201,
+        title: "Shortest Path & Network Flow C++ Implementation",
+        desc: "Clean C++20 reference code for priority queue Dijkstra and Edmonds-Karp.",
+        file: "Dijkstra_Ford_Fulkerson.cpp",
+        type: "text/x-c++src",
+        size: "95 KB",
+        lastSlide: 1,
+        totalSlides: 1
+      },
+      {
+        id: "mat-cap-pdf-1",
+        cls: SEED_IDS.CLS_6,
+        course: SEED_IDS.COURSE_499,
+        title: "Senior Capstone Thesis Writing & Architecture Manual",
+        desc: "Official Jahangirnagar University CSE thesis formatting and defense guidelines.",
+        file: "Architecture_Design_Doc.pdf",
+        type: "application/pdf",
+        size: "2.4 MB",
         lastSlide: 1,
         totalSlides: 1
       }

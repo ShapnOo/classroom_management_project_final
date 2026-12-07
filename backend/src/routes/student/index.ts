@@ -3,6 +3,8 @@ import { optionalAuth } from "../../middleware/auth.js";
 import {
   getStudentDashboard,
   getStudentClassrooms,
+  getStudentClassroomDetail,
+  getStudentCoursesRoadmap,
   getStudentSchedules,
   getStudentMaterials,
   getStudentAssignments,
@@ -10,6 +12,9 @@ import {
   getStudentTests,
   getStudentAttendance,
   getStudentResults,
+  getStudentProfile,
+  updateStudentProfile,
+  getStudentAnnouncements,
 } from "../../controllers/student/student.controller.js";
 
 const router = Router();
@@ -19,6 +24,8 @@ router.use(optionalAuth);
 
 router.get("/dashboard", getStudentDashboard);
 router.get("/classrooms", getStudentClassrooms);
+router.get("/classrooms/:id", getStudentClassroomDetail);
+router.get("/courses", getStudentCoursesRoadmap);
 router.get("/schedules", getStudentSchedules);
 router.get("/materials", getStudentMaterials);
 router.get("/assignments", getStudentAssignments);
@@ -26,5 +33,8 @@ router.post("/assignments/:id/submit", submitAssignment);
 router.get("/tests", getStudentTests);
 router.get("/attendance", getStudentAttendance);
 router.get("/results", getStudentResults);
+router.get("/profile", getStudentProfile);
+router.put("/profile", updateStudentProfile);
+router.get("/announcements", getStudentAnnouncements);
 
 export default router;

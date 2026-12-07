@@ -714,3 +714,297 @@ export const getStudentResults = async (req: Request, res: Response) => {
     sendError(res, err.message);
   }
 };
+
+/**
+ * Get Complete Student Profile & Onboarding Particulars / Documents
+ */
+export const getStudentProfile = async (req: Request, res: Response) => {
+  try {
+    const student = await resolveStudentContext(req);
+    if (!student) return sendError(res, "Student not found", 404);
+
+    sendSuccess(
+      res,
+      {
+        id: student.id,
+        rollNo: student.roll_no,
+        name: student.name,
+        email: student.email,
+        phone: student.phone || "",
+        batchId: student.batch_id,
+        batchName: student.batch_name || "",
+        batchCode: student.batch_code || "",
+        programId: student.program_id,
+        programName: student.program_name || "",
+        programCode: student.program_code || "",
+        status: student.status || "Active",
+        verificationStatus: student.verification_status || "Verified",
+        verifiedAt: student.verified_at || null,
+        onboardedAt: student.onboarded_at || null,
+        fatherName: student.father_name || "",
+        motherName: student.mother_name || "",
+        bloodGroup: student.blood_group || "",
+        dob: student.dob || null,
+        address: student.address || "",
+        emergencyContact: student.emergency_contact || "",
+        nidBirthCert: student.nid_birth_cert || "",
+        documents: Array.isArray(student.documents) ? student.documents : [],
+        profileInfo: student.profile_info || {},
+      },
+      "Student profile retrieved successfully"
+    );
+  } catch (err: any) {
+    sendError(res, err.message);
+  }
+};
+
+/**
+ * Update Student Contact Info (Phone, Emergency Contact, Present Address)
+ */
+export const updateStudentProfile = async (req: Request, res: Response) => {
+  try {
+    const student = await resolveStudentContext(req);
+    if (!student) return sendError(res, "Student not found", 404);
+
+    const { phone, emergencyContact, address } = req.body;
+
+    const { rows } = await pool.query(
+      `UPDATE students
+       SET phone = COALESCE($1, phone),
+           emergency_contact = COALESCE($2, emergency_contact),
+           address = COALESCE($3, address)
+       WHERE id = $4
+       RETURNING id, phone, emergency_contact, address`,
+      [phone || null, emergencyContact || null, address || null, student.id]
+    );
+
+    sendSuccess(res, rows[0], "Student contact details updated successfully");
+  } catch (err: any) {
+    sendError(res, err.message);
+  }
+};
+
+/**
+ * Get All Published Announcements Relevant to Student (Global, Program, Batch, Course)
+ */
+export const getStudentAnnouncements = async (req: Request, res: Response) => {
+  try {
+    const student = await resolveStudentContext(req);
+    if (!student) return sendError(res, "Student not found", 404);
+
+    const { rows: courseRows } = await pool.query(
+      "SELECT DISTINCT course_id FROM classrooms WHERE batch_id = $1",
+      [student.batch_id]
+    );
+    const courseIds = courseRows.map((r) => r.course_id);
+
+    const { rows } = await pool.query(
+      `SELECT a.*,
+              p.name as program_name, p.code as program_code,
+              b.name as batch_name, b.code as batch_code,
+              cr.code as course_code, cr.title as course_title
+       FROM announcements a
+       LEFT JOIN programs p ON a.program_id = p.id
+       LEFT JOIN batches b ON a.batch_id = b.id
+       LEFT JOIN courses cr ON a.course_id = cr.id
+       WHERE a.status = 'Published'
+         AND (
+           a.audience_type = 'Global'
+           OR a.batch_id = $1
+           OR (a.program_id IS NOT NULL AND a.program_id = $2)
+           OR (a.course_id IS NOT NULL AND a.course_id = ANY($3::varchar[]))
+         )
+       ORDER BY (a.priority = 'High') DESC, a.date DESC`,
+      [student.batch_id, student.program_id || "", courseIds]
+    );
+
+    sendSuccess(res, rows, "Student announcements retrieved successfully");
+  } catch (err: any) {
+    sendError(res, err.message);
+  }
+};
+
+/**
+ * Get Detailed Single Classroom View & Class-Wise Chronological Academic Timeline
+ */
+export const getStudentClassroomDetail = async (req: Request, res: Response) => {
+  try {
+    const student = await resolveStudentContext(req);
+    if (!student) return sendError(res, "Student not found", 404);
+
+    const { id } = req.params;
+
+    const { rows: clsRows } = await pool.query(
+      `SELECT c.*,
+              COALESCE(c.semester, cr.semester, 'Semester 1') as semester,
+              cr.title as course_title, cr.code as course_code, cr.credits as course_credits,
+              b.name as batch_name, b.code as batch_code, b.section,
+              p.name as program_name, p.code as program_code,
+              t.name as teacher_name, t.email as teacher_email, t.designation as teacher_designation
+       FROM classrooms c
+       JOIN courses cr ON c.course_id = cr.id
+       JOIN batches b ON c.batch_id = b.id
+       LEFT JOIN programs p ON b.program_id = p.id
+       JOIN teachers t ON c.teacher_id = t.id
+       WHERE c.id = $1 AND c.batch_id = $2
+       LIMIT 1`,
+      [id, student.batch_id]
+    );
+
+    if (clsRows.length === 0) {
+      return sendError(res, "Classroom not found or access denied", 404);
+    }
+
+    const classroom = clsRows[0];
+
+    const [
+      { rows: schedules },
+      { rows: syllabusTopics },
+      { rows: sessions },
+      { rows: materials },
+      { rows: assignments },
+      { rows: tests },
+      { rows: announcements }
+    ] = await Promise.all([
+      pool.query("SELECT * FROM class_schedules WHERE classroom_id = $1 ORDER BY start_time ASC", [id]),
+      pool.query("SELECT * FROM syllabus_topics WHERE course_id = $1 ORDER BY week ASC, created_at ASC", [classroom.course_id]),
+      pool.query(
+        `SELECT cs.*, ar.status as my_attendance_status
+         FROM class_sessions cs
+         LEFT JOIN attendance_records ar ON ar.session_id = cs.id AND ar.student_id = $2
+         WHERE cs.classroom_id = $1
+         ORDER BY cs.date DESC, cs.conducted_at DESC`,
+        [id, student.id]
+      ),
+      pool.query(
+        `SELECT m.*,
+                COALESCE(mss.last_slide, m.last_slide, 1) as current_slide,
+                COALESCE(mss.total_slides, m.total_slides, 1) as deck_total_slides
+         FROM course_materials m
+         LEFT JOIN material_slide_states mss ON m.id = mss.material_id
+         WHERE m.classroom_id = $1 OR m.course_id = $2
+         ORDER BY m.uploaded_at DESC`,
+        [id, classroom.course_id]
+      ),
+      pool.query(
+        `SELECT a.*, sub.id as submission_id, sub.status as submission_status,
+                sub.submitted_at, sub.obtained_marks, sub.feedback
+         FROM assignments a
+         LEFT JOIN assignment_submissions sub ON sub.assignment_id = a.id AND sub.student_id = $2
+         WHERE a.classroom_id = $1
+         ORDER BY a.due_date DESC`,
+        [id, student.id]
+      ),
+      pool.query(
+        `SELECT t.*, g.obtained_marks, g.remarks as feedback
+         FROM tests t
+         LEFT JOIN grade_records g ON g.test_id = t.id AND g.student_id = $2
+         WHERE t.classroom_id = $1
+         ORDER BY t.test_date DESC`,
+        [id, student.id]
+      ),
+      pool.query(
+        `SELECT * FROM announcements
+         WHERE status = 'Published' AND (course_id = $1 OR batch_id = $2 OR audience_type = 'Global')
+         ORDER BY date DESC LIMIT 10`,
+        [classroom.course_id, student.batch_id]
+      ),
+    ]);
+
+    const totalSessions = sessions.length;
+    const presentCount = sessions.filter((s) => s.my_attendance_status === "present").length;
+    const lateCount = sessions.filter((s) => s.my_attendance_status === "late").length;
+    const attendanceRate = totalSessions > 0
+      ? Math.round(((presentCount + lateCount * 0.5) / totalSessions) * 100)
+      : 100;
+
+    const totalTopics = syllabusTopics.length;
+    const doneTopics = syllabusTopics.filter((t) => t.teacher_status === "done").length;
+    const progress = totalTopics > 0 ? Math.round((doneTopics / totalTopics) * 100) : 0;
+
+    sendSuccess(
+      res,
+      {
+        classroom: { ...classroom, progress, attendanceRate, totalTopics, doneTopics },
+        schedules,
+        syllabusTopics,
+        sessions,
+        materials,
+        assignments,
+        tests,
+        announcements,
+      },
+      "Student classroom detail and timeline retrieved successfully"
+    );
+  } catch (err: any) {
+    sendError(res, err.message);
+  }
+};
+
+/**
+ * Get Complete Program Curriculum Roadmap (Semesters 1–8) for Student
+ */
+export const getStudentCoursesRoadmap = async (req: Request, res: Response) => {
+  try {
+    const student = await resolveStudentContext(req);
+    if (!student) return sendError(res, "Student not found", 404);
+
+    const { rows: courses } = await pool.query(
+      `SELECT cr.*,
+              (SELECT json_agg(st ORDER BY st.week ASC)
+               FROM syllabus_topics st WHERE st.course_id = cr.id) as syllabus_topics
+       FROM courses cr
+       WHERE cr.program_id = $1 OR $1 IS NULL
+       ORDER BY cr.semester ASC, cr.code ASC`,
+      [student.program_id || null]
+    );
+
+    const [{ rows: enrolled }, { rows: transcripts }] = await Promise.all([
+      pool.query(
+        `SELECT c.id as classroom_id, c.course_id, c.status, c.room, c.classes_completed, c.total_classes,
+                t.name as teacher_name
+         FROM classrooms c
+         JOIN teachers t ON c.teacher_id = t.id
+         WHERE c.batch_id = $1`,
+        [student.batch_id]
+      ),
+      pool.query(
+        `SELECT course_id, total_score, letter_grade, grade_point
+         FROM student_transcripts
+         WHERE student_id = $1`,
+        [student.id]
+      ),
+    ]);
+
+    const enrolledMap = new Map(enrolled.map((e) => [e.course_id, e]));
+    const transcriptMap = new Map(transcripts.map((t) => [t.course_id, t]));
+
+    const roadmap = courses.map((c) => {
+      const cls = enrolledMap.get(c.id);
+      const tr = transcriptMap.get(c.id);
+      let enrollmentStatus: "Completed" | "Running" | "Upcoming" = "Upcoming";
+      if (tr) enrollmentStatus = "Completed";
+      else if (cls) enrollmentStatus = cls.status === "completed" ? "Completed" : "Running";
+
+      return {
+        id: c.id,
+        code: c.code,
+        title: c.title,
+        credits: Number(c.credits) || 3,
+        semester: c.semester || "Semester 1",
+        enrollmentStatus,
+        classroomId: cls?.classroom_id || null,
+        teacherName: cls?.teacher_name || null,
+        room: cls?.room || null,
+        grade: tr?.letter_grade || null,
+        gpa: tr ? Number(tr.grade_point) : null,
+        totalScore: tr ? Number(tr.total_score) : null,
+        syllabusTopics: Array.isArray(c.syllabus_topics) ? c.syllabus_topics : [],
+      };
+    });
+
+    sendSuccess(res, roadmap, "Student program curriculum roadmap retrieved successfully");
+  } catch (err: any) {
+    sendError(res, err.message);
+  }
+};

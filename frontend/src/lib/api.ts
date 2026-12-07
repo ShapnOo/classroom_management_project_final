@@ -106,6 +106,11 @@ export const api = {
     return data;
   },
   getMe: () => request<{ user: any }>("/auth/me"),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<{ updated: boolean }>("/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify({ currentPassword, newPassword }),
+    }),
   logout: async () => {
     try {
       await request("/auth/logout", { method: "POST" });
@@ -730,8 +735,14 @@ export const api = {
       body: JSON.stringify({ assignmentId, classroomId, submissionText, attachmentUrls, githubUrl }),
     }),
   getStudentTests: () => request<any[]>("/student/tests"),
-  getStudentAttendance: () => request<any[]>("/student/attendance"),
+  getStudentAttendance: () => request<any>("/student/attendance"),
   getStudentResults: () => request<any>("/student/results"),
+  getStudentProfile: () => request<any>("/student/profile"),
+  updateStudentProfile: (payload: { phone?: string; emergencyContact?: string; address?: string }) =>
+    request<any>("/student/profile", { method: "PUT", body: JSON.stringify(payload) }),
+  getStudentAnnouncements: () => request<any[]>("/student/announcements"),
+  getStudentClassroomDetail: (classroomId: string) => request<any>(`/student/classrooms/${classroomId}`),
+  getStudentCourses: () => request<any[]>("/student/courses"),
 
   // ── Reports API ──
   getStudentTranscript: (studentId: string) => request<any>(`/admin/reports/transcripts/${studentId}`),

@@ -112,7 +112,7 @@ type AppActions = {
   updateSyllabusTopic: (id: string, t: Partial<SyllabusTopic>) => Promise<void>;
   deleteSyllabusTopic: (id: string) => Promise<void>;
   // Classrooms
-  addClassroom: (c: Omit<Classroom, "id">) => string;
+  addClassroom: (c: Omit<Classroom, "id">) => Promise<string>;
   updateClassroom: (id: string, c: Partial<Classroom>) => Promise<void>;
   deleteClassroom: (id: string) => Promise<void>;
   // Schedules
@@ -691,12 +691,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   // ── Classroom CRUD ──
-  const addClassroom = (c: Omit<Classroom, "id">): string => {
+  const addClassroom = async (c: Omit<Classroom, "id">): Promise<string> => {
     const id = genId();
     update("classrooms", prev => [...prev, { ...c, id }]);
     invalidateCache("classrooms");
-    api.createClassroom({ ...c, id } as any).catch(console.error);
-    return id;
+    try {
+      const created = await api.createClassroom({ ...c, id } as any);
+      if (created?.id && created.id !== id) {
+        update("classrooms", prev => prev.map(x => x.id === id ? created : x));
+        return created.id;
+      }
+      return id;
+    } catch (e) {
+      console.error("Failed to save classroom to backend:", e);
+      return id;
+    }
   };
   const updateClassroom = async (id: string, c: Partial<Classroom>) => {
     update("classrooms", prev => prev.map(x => x.id === id ? { ...x, ...c } : x));

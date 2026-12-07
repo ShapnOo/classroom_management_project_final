@@ -250,20 +250,26 @@ export default function AdminClassrooms() {
     setIsOpen(true);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     let clsId: string | undefined;
     if (editing) {
-      updateClassroom(editing.id, form);
+      await updateClassroom(editing.id, form);
       clsId = editing.id;
       const cur = allViews.find((v) => v.classroom.id === editing.id);
-      cur?.schedules.forEach((s) => s.id && deleteSchedule(s.id));
+      if (cur?.schedules) {
+        await Promise.all(cur.schedules.map((s) => (s.id ? deleteSchedule(s.id) : Promise.resolve())));
+      }
     } else {
-      clsId = addClassroom(form);
+      clsId = await addClassroom(form);
     }
-    schedules.forEach((s) =>
-      addSchedule({ classroomId: clsId!, day: s.day, startTime: s.startTime, endTime: s.endTime, room: form.room })
-    );
+    if (clsId) {
+      await Promise.all(
+        schedules.map((s) =>
+          addSchedule({ classroomId: clsId!, day: s.day, startTime: s.startTime, endTime: s.endTime, room: form.room })
+        )
+      );
+    }
     setIsOpen(false);
   };
 

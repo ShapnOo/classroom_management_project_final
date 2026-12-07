@@ -24,6 +24,7 @@ import {
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useStore } from "@/lib/store";
+import { api } from "@/lib/api";
 import SlideDeckPresenterModal, { getSavedSlideState } from "./SlideDeckPresenterModal";
 
 interface TeacherMaterialsProps {
@@ -61,6 +62,8 @@ export default function TeacherMaterials({ courseId }: TeacherMaterialsProps) {
   const [newTitle, setNewTitle] = useState("");
   const [newDesc, setNewDesc] = useState("");
   const [newFileType, setNewFileType] = useState("PDF");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [uploadingFile, setUploadingFile] = useState(false);
   const [presenterMaterial, setPresenterMaterial] = useState<any | null>(null);
   const [isPresenterOpen, setIsPresenterOpen] = useState(false);
 
@@ -457,7 +460,7 @@ export default function TeacherMaterials({ courseId }: TeacherMaterialsProps) {
               </div>
 
               {/* Form Fields */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <label className="text-[11px] font-medium text-slate-700">Material Type</label>
                   <select
@@ -469,6 +472,30 @@ export default function TeacherMaterials({ courseId }: TeacherMaterialsProps) {
                       <option key={type} value={type}>{type}</option>
                     ))}
                   </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-medium text-slate-700">Attach File (PDF / PPTX / Doc)</label>
+                  <input
+                    type="file"
+                    accept=".pdf,.ppt,.pptx,.doc,.docx,.txt,.sql,.py,.cpp,.zip,.png,.jpg"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] || null;
+                      setSelectedFile(file);
+                      if (file) {
+                        if (!newTitle.trim()) setNewTitle(file.name.replace(/\.[^/.]+$/, ""));
+                        const ext = file.name.split(".").pop()?.toLowerCase();
+                        if (ext === "ppt" || ext === "pptx") setNewFileType("Slides");
+                        else if (ext === "pdf") setNewFileType("PDF");
+                      }
+                    }}
+                    className="w-full text-[11px] text-slate-600 file:mr-2.5 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-[11px] file:font-semibold file:bg-slate-100 file:text-slate-800 hover:file:bg-slate-200 cursor-pointer border border-slate-200 rounded-lg p-1"
+                  />
+                  {selectedFile && (
+                    <p className="text-[10px] text-emerald-700 font-medium truncate">
+                      Selected: {selectedFile.name}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -482,24 +509,38 @@ export default function TeacherMaterials({ courseId }: TeacherMaterialsProps) {
                 Cancel
               </button>
               <button 
+                disabled={uploadingFile || !newTitle.trim()}
                 onClick={async () => {
                   if (!newTitle.trim()) return;
-                  await addMaterial({
-                    classroomId: courseId || view?.classroom.id,
-                    courseId: view?.course.id,
-                    title: newTitle,
-                    description: newDesc || "Course Resource",
-                    fileName: `${newTitle.replace(/\s+/g, '_')}.${newFileType === "PDF" ? "pdf" : "docx"}`,
-                    fileType: newFileType,
-                    fileSize: "2.4 MB",
-                  });
-                  setIsModalOpen(false);
-                  setNewTitle("");
-                  setNewDesc("");
+                  setUploadingFile(true);
+                  try {
+                    let uploadedFileName = `${newTitle.replace(/\s+/g, "_")}.${newFileType === "PDF" ? "pdf" : newFileType === "Slides" ? "pptx" : "docx"}`;
+                    let uploadedFileSize = "2.4 MB";
+                    if (selectedFile) {
+                      const upRes = await api.uploadFile(selectedFile);
+                      uploadedFileName = upRes.fileName || selectedFile.name;
+                      uploadedFileSize = upRes.fileSize || `${Math.max(1, Math.round(selectedFile.size / 1024))} KB`;
+                    }
+                    await addMaterial({
+                      classroomId: courseId || view?.classroom.id,
+                      courseId: view?.course.id,
+                      title: newTitle,
+                      description: newDesc || "Course Resource",
+                      fileName: uploadedFileName,
+                      fileType: newFileType,
+                      fileSize: uploadedFileSize,
+                    });
+                    setIsModalOpen(false);
+                    setNewTitle("");
+                    setNewDesc("");
+                    setSelectedFile(null);
+                  } finally {
+                    setUploadingFile(false);
+                  }
                 }}
-                className="px-6 py-2.5 bg-brand-dark text-white rounded-lg text-[13px] font-medium hover:bg-slate-800 transition-colors shadow-sm"
+                className="px-6 py-2.5 bg-brand-dark text-white rounded-lg text-[13px] font-medium hover:bg-slate-800 transition-colors shadow-sm disabled:opacity-60"
               >
-                Upload File
+                {uploadingFile ? "Uploading..." : "Upload File"}
               </button>
             </div>
             

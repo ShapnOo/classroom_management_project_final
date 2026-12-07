@@ -111,5 +111,8 @@ export const studentMenu: MenuItem[] = [
   { title: "Class Tests", icon: FileText, href: "/dashboard/student/tests" },
   { title: "Attendance", icon: ClipboardCheck, href: "/dashboard/student/attendance" },
   { title: "Academic Performance", icon: BarChart3, href: "/dashboard/student/results" },
+  { title: "Announcements", icon: Bell, href: "/dashboard/student/announcements" },
   { title: "Calendar", icon: CalendarDays, href: "/dashboard/student/calendar" },
+  { title: "My Profile", icon: User, href: "/dashboard/student/profile" },
+  { title: "Settings", icon: Settings, href: "/dashboard/student/settings" },
 ];
