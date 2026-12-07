@@ -1,6 +1,8 @@
 import { Request, Response } from "express";
 import { pool } from "../../config/db.js";
 import { sendSuccess, sendError } from "../../utils/response.js";
+import { resolveTeacherId } from "../../utils/ownership.js";
+import type { AuthenticatedRequest } from "../../middleware/auth.js";
 import crypto from "crypto";
 
 const genId = () => crypto.randomUUID();
@@ -344,6 +346,17 @@ export const createSyllabusTopic = async (req: Request, res: Response) => {
     if (!courseId || !topic) {
       return sendError(res, "Course and topic title are required", 400);
     }
+    const authUser = (req as AuthenticatedRequest).user;
+    if (authUser?.role === "teacher") {
+      const teacherId = await resolveTeacherId(authUser);
+      const { rows: ownsCourse } = await pool.query(
+        "SELECT 1 FROM classrooms WHERE course_id = $1 AND teacher_id = $2 LIMIT 1",
+        [courseId, teacherId]
+      );
+      if (ownsCourse.length === 0) {
+        return sendError(res, "Forbidden: you can only modify syllabus topics for your assigned courses", 403);
+      }
+    }
     const id = genId();
     const { rows } = await pool.query(`
       INSERT INTO syllabus_topics (id, course_id, topic, week, sub_topics, teacher_status, admin_status, total_slides, completed_slides, material_id, material_title, material_file_name)
@@ -358,6 +371,19 @@ export const createSyllabusTopic = async (req: Request, res: Response) => {
 export const updateSyllabusTopic = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    const authUser = (req as AuthenticatedRequest).user;
+    if (authUser?.role === "teacher") {
+      const teacherId = await resolveTeacherId(authUser);
+      const { rows: ownsTopic } = await pool.query(
+        `SELECT 1 FROM syllabus_topics st
+         JOIN classrooms c ON c.course_id = st.course_id
+         WHERE st.id = $1 AND c.teacher_id = $2 LIMIT 1`,
+        [id, teacherId]
+      );
+      if (ownsTopic.length === 0) {
+        return sendError(res, "Forbidden: you can only update syllabus topics for your assigned courses", 403);
+      }
+    }
     const { topic, week, subTopics, adminStatus, teacherStatus, totalSlides, completedSlides, materialId, materialTitle, materialFileName } = req.body;
     
     // Auto sync teacherStatus if completedSlides equals totalSlides and totalSlides > 0
@@ -406,6 +432,19 @@ export const updateSyllabusTopic = async (req: Request, res: Response) => {
 export const deleteSyllabusTopic = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    const authUser = (req as AuthenticatedRequest).user;
+    if (authUser?.role === "teacher") {
+      const teacherId = await resolveTeacherId(authUser);
+      const { rows: ownsTopic } = await pool.query(
+        `SELECT 1 FROM syllabus_topics st
+         JOIN classrooms c ON c.course_id = st.course_id
+         WHERE st.id = $1 AND c.teacher_id = $2 LIMIT 1`,
+        [id, teacherId]
+      );
+      if (ownsTopic.length === 0) {
+        return sendError(res, "Forbidden: you can only delete syllabus topics for your assigned courses", 403);
+      }
+    }
     await pool.query("DELETE FROM syllabus_topics WHERE id = $1", [id]);
     sendSuccess(res, { id }, "Syllabus topic deleted successfully");
   } catch (err: any) {

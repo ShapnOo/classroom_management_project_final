@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { authenticateToken, authorizeRoles } from "../../middleware/auth.js";
 import { getTeacherDashboardSummary } from "../../controllers/admin/dashboard.controller.js";
-import { getClassrooms, getClassroomById, getSchedules } from "../../controllers/admin/classrooms.controller.js";
+import { getClassrooms, getClassroomById, getSchedules, getClassroomPolicy, saveClassroomPolicy } from "../../controllers/admin/classrooms.controller.js";
 import { 
   getCourses, 
   getSyllabusTopics, 
@@ -30,6 +30,8 @@ router.use(authenticateToken, authorizeRoles("teacher", "admin"));
 router.get("/dashboard", getTeacherDashboardSummary);
 router.get("/classrooms", getClassrooms);
 router.get("/classrooms/:id", getClassroomById);
+router.get("/classrooms/:id/policy", getClassroomPolicy);
+router.put("/classrooms/:id/policy", saveClassroomPolicy);
 router.get("/schedules", getSchedules);
 
 router.get("/courses", getCourses);
@@ -69,6 +71,12 @@ router.put("/materials/slide-state/:materialId", saveSlideState);
 router.post("/materials/slide-state/:materialId", saveSlideState);
 
 import { getReschedules, createReschedule, updateRescheduleStatus } from "../../controllers/teacher/reschedule.controller.js";
+import { getTeacherProfile, updateTeacherProfile, updateTeacherSettings } from "../../controllers/teacher/profile.controller.js";
+
+// Teacher Profile & Notification Settings
+router.get("/profile", getTeacherProfile);
+router.put("/profile", updateTeacherProfile);
+router.put("/settings", updateTeacherSettings);
 
 // Class Rescheduling & Teacher Slot Exchange
 router.get("/reschedules", getReschedules);

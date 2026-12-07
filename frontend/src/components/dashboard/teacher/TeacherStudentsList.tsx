@@ -14,13 +14,14 @@ import { useStore } from "@/lib/store";
 export default function TeacherStudentsList() {
   const {
     getMyClassroomViews,
-    fetchClassrooms, fetchCourses, fetchBatches, fetchStudents
+    fetchClassrooms, fetchCourses, fetchBatches, fetchStudents, fetchTeachers
   } = useStore();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"running" | "completed" | "all">("running");
 
   useEffect(() => {
+    fetchTeachers();
     fetchClassrooms();
     fetchCourses();
     fetchBatches();

@@ -187,6 +187,12 @@ export async function initDatabase() {
 
       ALTER TABLE courses ADD COLUMN IF NOT EXISTS semester VARCHAR(50) DEFAULT 'Semester 1';
       ALTER TABLE classrooms ADD COLUMN IF NOT EXISTS semester VARCHAR(50);
+      ALTER TABLE classrooms ADD COLUMN IF NOT EXISTS evaluation_policy JSONB DEFAULT NULL;
+      ALTER TABLE teachers ADD COLUMN IF NOT EXISTS phone VARCHAR(50);
+      ALTER TABLE teachers ADD COLUMN IF NOT EXISTS bio TEXT;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS notification_prefs JSONB DEFAULT '{"emailNotifs":true,"classAlerts":true,"gradeAlerts":true}'::jsonb;
+      ALTER TABLE announcements ADD COLUMN IF NOT EXISTS attachment_name VARCHAR(255);
+      ALTER TABLE announcements ADD COLUMN IF NOT EXISTS attachment_url TEXT;
     `);
     console.log("Database schema & performance indexes verified successfully.");
 

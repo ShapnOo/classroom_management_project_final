@@ -180,7 +180,7 @@ export const getTeacherDashboardSummary = async (req: Request, res: Response) =>
     let teacherName = "Teacher";
 
     if (userEmail) {
-      const { rows: tRows } = await pool.query("SELECT id, name FROM teachers WHERE email = $1", [userEmail]);
+      const { rows: tRows } = await pool.query("SELECT id, name FROM teachers WHERE LOWER(email) = LOWER($1)", [userEmail]);
       if (tRows.length > 0) {
         teacherId = tRows[0].id;
         teacherName = tRows[0].name;
@@ -188,15 +188,22 @@ export const getTeacherDashboardSummary = async (req: Request, res: Response) =>
     }
 
     if (!teacherId) {
-      const { rows: defaultTRows } = await pool.query("SELECT id, name FROM teachers ORDER BY created_at ASC LIMIT 1");
-      if (defaultTRows.length > 0) {
-        teacherId = defaultTRows[0].id;
-        teacherName = defaultTRows[0].name;
-      }
-    }
-
-    if (!teacherId) {
-      return sendError(res, "No teacher profile found", 440);
+      return sendSuccess(res, {
+        teacher: { id: (req as any).user?.id || "", name: (req as any).user?.name || "Faculty Member" },
+        metrics: {
+          totalClassrooms: 0,
+          totalStudents: 0,
+          totalSessionsConducted: 0,
+          totalAssignments: 0,
+          totalTests: 0,
+          avgAttendanceRate: 0,
+          todayClassesCount: 0,
+        },
+        myClassrooms: [],
+        todaySchedules: [],
+        syllabusProgress: [],
+        recentSessions: [],
+      }, "No teacher profile linked to account");
     }
 
     // 1. Metric Counts & Aggregations
@@ -252,7 +259,7 @@ export const getTeacherDashboardSummary = async (req: Request, res: Response) =>
 
     const totalAtt = attendanceTotals[0]?.total || 0;
     const attendedCount = attendanceTotals[0]?.attended || 0;
-    const avgAttendanceRate = totalAtt > 0 ? Math.round((attendedCount / totalAtt) * 100) : 94;
+    const avgAttendanceRate = totalAtt > 0 ? Math.round((attendedCount / totalAtt) * 100) : 0;
 
     // 2. Teacher's Assigned Classrooms List
     const { rows: myClassrooms } = await pool.query(`
@@ -293,24 +300,45 @@ export const getTeacherDashboardSummary = async (req: Request, res: Response) =>
       JOIN classrooms c ON cs.classroom_id = c.id
       JOIN courses cr ON c.course_id = cr.id
       JOIN batches b ON c.batch_id = b.id
-      WHERE c.teacher_id = $1 AND (LOWER(cs.day) = LOWER($2) OR LOWER(cs.day) = 'monday')
+      WHERE c.teacher_id = $1 AND LOWER(cs.day) = LOWER($2)
       ORDER BY cs.start_time ASC
     `, [teacherId, todayDayName]);
 
-    // 4. Syllabus Progress by Course
-    const { rows: syllabusRows } = await pool.query(`
-      SELECT 
-        cr.id as course_id,
-        cr.code as course_code,
-        cr.title as course_title,
-        COUNT(st.id)::int as total_topics,
-        COUNT(CASE WHEN st.teacher_status = 'done' THEN 1 END)::int as completed_topics
-      FROM courses cr
-      JOIN classrooms c ON c.course_id = cr.id
-      LEFT JOIN syllabus_topics st ON st.course_id = cr.id
-      WHERE c.teacher_id = $1
-      GROUP BY cr.id, cr.code, cr.title
-    `, [teacherId]);
+    // 4. Syllabus Progress & Per-Course Attendance
+    const [{ rows: syllabusRows }, { rows: courseAttRows }] = await Promise.all([
+      pool.query(`
+        SELECT 
+          cr.id as course_id,
+          cr.code as course_code,
+          cr.title as course_title,
+          COUNT(st.id)::int as total_topics,
+          COUNT(CASE WHEN st.teacher_status = 'done' THEN 1 END)::int as completed_topics
+        FROM courses cr
+        JOIN classrooms c ON c.course_id = cr.id
+        LEFT JOIN syllabus_topics st ON st.course_id = cr.id
+        WHERE c.teacher_id = $1
+        GROUP BY cr.id, cr.code, cr.title
+      `, [teacherId]),
+      pool.query(`
+        SELECT
+          c.course_id,
+          COUNT(ar.id)::int as total_att,
+          COUNT(CASE WHEN ar.status = 'present' OR ar.status = 'late' THEN 1 END)::int as attended_att
+        FROM classrooms c
+        LEFT JOIN class_sessions cs ON cs.classroom_id = c.id
+        LEFT JOIN attendance_records ar ON ar.session_id = cs.id
+        WHERE c.teacher_id = $1
+        GROUP BY c.course_id
+      `, [teacherId]),
+    ]);
+
+    const attByCourseMap = new Map<string, number>();
+    courseAttRows.forEach((r) => {
+      attByCourseMap.set(
+        r.course_id,
+        r.total_att > 0 ? Math.round((r.attended_att / r.total_att) * 100) : 0
+      );
+    });
 
     const syllabusProgress = syllabusRows.map(row => ({
       courseId: row.course_id,
@@ -318,7 +346,8 @@ export const getTeacherDashboardSummary = async (req: Request, res: Response) =>
       courseTitle: row.course_title,
       totalTopics: row.total_topics,
       completedTopics: row.completed_topics,
-      progress: row.total_topics > 0 ? Math.round((row.completed_topics / row.total_topics) * 100) : 0
+      progress: row.total_topics > 0 ? Math.round((row.completed_topics / row.total_topics) * 100) : 0,
+      attendanceRate: attByCourseMap.get(row.course_id) ?? 0,
     }));
 
     // 5. Recent Class Sessions Conducted by Teacher

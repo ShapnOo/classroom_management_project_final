@@ -13,6 +13,7 @@ import {
   ArrowRight
 } from "lucide-react";
 import type { Student, Assignment, ClassroomView } from "@/lib/types";
+import { resolveFileUrl } from "@/lib/api";
 
 interface AssignmentPdfGradingStudioProps {
   isOpen: boolean;
@@ -125,12 +126,16 @@ export default function AssignmentPdfGradingStudio({
     onClose();
   };
 
-  // Determine PDF URL: use custom attachment if present, otherwise default mockup PDF
+  // Determine PDF URL strictly from submitted student attachments (never fall back to a sample PDF)
   const submissionRecord = submissionsMap[currentStudent.id];
-  const customPdfUrl =
-    submissionRecord?.attachment_urls?.[0]?.url ||
-    submissionRecord?.attachment_urls?.find((a: any) => a.name?.endsWith(".pdf"))?.url;
-  const pdfSourceUrl = (customPdfUrl && !customPdfUrl.startsWith("#")) ? customPdfUrl : "/assignment_mockup.pdf";
+  const attachments: Array<{ name?: string; url?: string }> = Array.isArray(submissionRecord?.attachment_urls)
+    ? submissionRecord.attachment_urls
+    : [];
+  const pdfAttachment =
+    attachments.find((a) => a.name?.toLowerCase().endsWith(".pdf")) ||
+    attachments[0];
+  const rawPdfUrl = pdfAttachment?.url && !pdfAttachment.url.startsWith("#") ? pdfAttachment.url : "";
+  const pdfSourceUrl = resolveFileUrl(rawPdfUrl);
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950 flex flex-col overflow-hidden animate-in fade-in duration-150">
@@ -218,14 +223,31 @@ export default function AssignmentPdfGradingStudio({
       {/* ── MAIN WORKSPACE ───────────────────────────────────────── */}
       <div className="flex-1 flex flex-col lg:flex-row overflow-hidden font-sans">
         
-        {/* ── LEFT: PURE CLEAN PDF VIEWER (70% width) ────────────── */}
+        {/* ── LEFT: REAL SUBMISSION FILE VIEWER (70% width) ────────────── */}
         <div className="flex-1 lg:w-[70%] bg-slate-950 p-2 sm:p-3 overflow-hidden flex flex-col">
-          <div className="w-full h-full flex-1 rounded-xl overflow-hidden border border-slate-800 bg-slate-900 shadow-xl">
-            <iframe
-              src={`${pdfSourceUrl}#toolbar=1`}
-              className="w-full h-full border-0"
-              title={`${currentStudent.name} - Submission PDF`}
-            />
+          <div className="w-full h-full flex-1 rounded-xl overflow-hidden border border-slate-800 bg-slate-900 shadow-xl flex flex-col">
+            {pdfSourceUrl ? (
+              <iframe
+                src={`${pdfSourceUrl}#toolbar=1`}
+                className="w-full h-full border-0 flex-1"
+                title={`${currentStudent.name} - Submission PDF`}
+              />
+            ) : (
+              <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-300 space-y-3">
+                <FileText className="w-10 h-10 text-slate-500" />
+                <h4 className="text-sm font-bold text-white">No Submission File Uploaded</h4>
+                <p className="text-xs text-slate-400 max-w-md">
+                  {submissionRecord
+                    ? "This student submitted text without an attached PDF file."
+                    : "This student has not uploaded a submission yet."}
+                </p>
+                {submissionRecord?.submission_text && (
+                  <div className="mt-3 w-full max-w-xl text-left bg-slate-950 border border-slate-800 rounded-xl p-4 text-xs text-slate-200 whitespace-pre-wrap">
+                    {submissionRecord.submission_text}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
 

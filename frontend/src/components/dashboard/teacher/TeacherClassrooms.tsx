@@ -17,10 +17,11 @@ export default function TeacherClassrooms() {
   const {
     getMyClassroomViews, isLoading,
     fetchClassrooms, fetchCourses, fetchBatches, fetchSessions, fetchPrograms,
-    fetchSchedules, fetchStudents, fetchSyllabusTopics,
+    fetchSchedules, fetchStudents, fetchSyllabusTopics, fetchTeachers,
   } = useStore();
 
   useEffect(() => {
+    fetchTeachers();
     fetchClassrooms();
     fetchCourses();
     fetchBatches();

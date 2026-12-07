@@ -26,7 +26,7 @@ export const getAnnouncements = async (req: Request, res: Response) => {
 
 export const createAnnouncement = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { title, content, audienceType, programId, batchId, courseId, priority, status } = req.body;
+    const { title, content, audienceType, programId, batchId, courseId, priority, status, attachment, attachmentName, attachmentUrl } = req.body;
     const author = req.user;
     if (!author) {
       return sendError(res, "Unauthorized", 401);
@@ -34,10 +34,12 @@ export const createAnnouncement = async (req: AuthenticatedRequest, res: Respons
     if (!title || !content) {
       return sendError(res, "Title and content are required", 400);
     }
+    const resolvedAttachmentName = attachmentName || attachment?.name || null;
+    const resolvedAttachmentUrl = attachmentUrl || attachment?.dataUrl || null;
     const id = genId();
     const { rows } = await pool.query(`
-      INSERT INTO announcements (id, title, content, date, author_id, author_name, author_role, audience_type, program_id, batch_id, course_id, status, priority)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING *
+      INSERT INTO announcements (id, title, content, date, author_id, author_name, author_role, audience_type, program_id, batch_id, course_id, status, priority, attachment_name, attachment_url)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING *
     `, [
       id,
       title,
@@ -52,6 +54,8 @@ export const createAnnouncement = async (req: AuthenticatedRequest, res: Respons
       courseId || null,
       status || "Published",
       priority || "Normal",
+      resolvedAttachmentName,
+      resolvedAttachmentUrl,
     ]);
     sendSuccess(res, rows[0], "Announcement created successfully", 201);
   } catch (err: any) {
@@ -59,31 +63,47 @@ export const createAnnouncement = async (req: AuthenticatedRequest, res: Respons
   }
 };
 
-export const updateAnnouncement = async (req: Request, res: Response) => {
+export const updateAnnouncement = async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { id } = req.params;
-    const { title, content, priority, status, audienceType } = req.body;
+    const { rows: existingRows } = await pool.query("SELECT * FROM announcements WHERE id = $1", [id]);
+    if (existingRows.length === 0) return sendError(res, "Announcement not found", 404);
+
+    if (req.user?.role !== "admin" && existingRows[0].author_id !== req.user?.id) {
+      return sendError(res, "Forbidden: you can only edit your own announcements", 403);
+    }
+
+    const { title, content, priority, status, audienceType, attachment, attachmentName, attachmentUrl } = req.body;
+    const resolvedAttachmentName = attachmentName ?? attachment?.name ?? null;
+    const resolvedAttachmentUrl = attachmentUrl ?? attachment?.dataUrl ?? null;
     const { rows } = await pool.query(`
       UPDATE announcements 
       SET title = COALESCE($1, title),
           content = COALESCE($2, content),
           priority = COALESCE($3, priority),
           status = COALESCE($4, status),
-          audience_type = COALESCE($5, audience_type)
-      WHERE id = $6 RETURNING *
-    `, [title, content, priority, status, audienceType, id]);
-    if (rows.length === 0) return sendError(res, "Announcement not found", 404);
+          audience_type = COALESCE($5, audience_type),
+          attachment_name = COALESCE($6, attachment_name),
+          attachment_url = COALESCE($7, attachment_url)
+      WHERE id = $8 RETURNING *
+    `, [title, content, priority, status, audienceType, resolvedAttachmentName, resolvedAttachmentUrl, id]);
     sendSuccess(res, rows[0], "Announcement updated successfully");
   } catch (err: any) {
     sendError(res, err.message);
   }
 };
 
-export const deleteAnnouncement = async (req: Request, res: Response) => {
+export const deleteAnnouncement = async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { id } = req.params;
-    const { rowCount } = await pool.query("DELETE FROM announcements WHERE id = $1", [id]);
-    if (rowCount === 0) return sendError(res, "Announcement not found", 404);
+    const { rows: existingRows } = await pool.query("SELECT author_id FROM announcements WHERE id = $1", [id]);
+    if (existingRows.length === 0) return sendError(res, "Announcement not found", 404);
+
+    if (req.user?.role !== "admin" && existingRows[0].author_id !== req.user?.id) {
+      return sendError(res, "Forbidden: you can only delete your own announcements", 403);
+    }
+
+    await pool.query("DELETE FROM announcements WHERE id = $1", [id]);
     sendSuccess(res, { id }, "Announcement deleted successfully");
   } catch (err: any) {
     sendError(res, err.message);

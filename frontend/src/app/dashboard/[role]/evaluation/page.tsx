@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import TeacherEvaluation from "@/components/dashboard/teacher/TeacherEvaluation";
 import { Metadata } from "next";
 
@@ -10,7 +11,11 @@ export default async function EvaluationPage({ params }: { params: Promise<{ rol
   const { role } = await params;
   
   if (role === "teacher") {
-    return <TeacherEvaluation />;
+    return (
+      <Suspense fallback={<div className="p-6 text-xs text-slate-500">Loading evaluation module...</div>}>
+        <TeacherEvaluation />
+      </Suspense>
+    );
   }
   
   return (

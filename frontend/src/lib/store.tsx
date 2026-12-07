@@ -149,6 +149,7 @@ type AppActions = {
   fetchSlideStates: (force?: boolean) => Promise<Record<string, { lastSlide: number; totalSlides: number; materialTitle?: string; updatedAt?: string }>>;
   saveSlideState: (materialId: string, slideNumber: number, totalSlides: number, materialTitle?: string, classroomId?: string) => Promise<void>;
   // Derived helpers
+  getActiveTeacherId: () => string;
   getClassroomView: (classroomId: string) => ClassroomView | null;
   getMyClassroomViews: () => ClassroomView[];
   getAllClassroomViews: () => ClassroomView[];
@@ -946,7 +947,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const found = state.teachers.find(t => t.email.toLowerCase() === user.email.toLowerCase());
       if (found) return found.id;
     }
-    return CURRENT_TEACHER_ID;
+    return user?.id || CURRENT_TEACHER_ID;
   }, [state.teachers]);
 
   const getMyClassroomViews = useCallback(() => {
@@ -1034,6 +1035,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     fetchSlideStates, saveSlideState,
     updateSettings,
     // helpers
+    getActiveTeacherId,
     getClassroomView,
     getMyClassroomViews, getAllClassroomViews,
     getTodaysSchedule, getUpNextTopic,

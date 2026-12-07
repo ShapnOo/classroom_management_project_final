@@ -207,11 +207,12 @@ type ClassroomOption = {
 export default function TeacherEvaluation({ classroomId }: { classroomId?: string }) {
   const {
     getMyClassroomViews, gradeRecords, attendanceRecords, tests, assignments,
-    fetchClassrooms, fetchCourses, fetchBatches, fetchStudents,
+    fetchClassrooms, fetchCourses, fetchBatches, fetchStudents, fetchTeachers,
     fetchGradeRecords, fetchAttendanceRecords, fetchTests, fetchAssignments
   } = useStore();
 
   useEffect(() => {
+    fetchTeachers();
     fetchClassrooms();
     fetchCourses();
     fetchBatches();
@@ -271,20 +272,23 @@ function TeacherEvaluationBody({ classrooms, initialClassroomId }: { classrooms:
 
   const selectedClass = classrooms.find(c => c.id === selectedClassId);
 
-  // Load saved evaluation policy for the selected course
+  // Load saved evaluation policy for the selected course from PostgreSQL
   useEffect(() => {
-    if (selectedClassId) {
-      const saved = localStorage.getItem(`scholaris_eval_policy_${selectedClassId}`);
-      if (saved) {
-        try {
-          setPolicy(JSON.parse(saved));
-        } catch (e) {
+    if (!selectedClassId) return;
+    let active = true;
+    api.getClassroomEvaluationPolicy(selectedClassId)
+      .then((res) => {
+        if (!active) return;
+        if (res?.policy) {
+          setPolicy(res.policy);
+        } else {
           setPolicy(DEFAULT_POLICY);
         }
-      } else {
-        setPolicy(DEFAULT_POLICY);
-      }
-    }
+      })
+      .catch(() => {
+        if (active) setPolicy(DEFAULT_POLICY);
+      });
+    return () => { active = false; };
   }, [selectedClassId]);
 
   // Calculate policy sum
@@ -329,95 +333,98 @@ function TeacherEvaluationBody({ classrooms, initialClassroomId }: { classrooms:
     onConfirm: () => {},
   });
 
-  // Save Policy to LocalStorage
+  // Save Policy to PostgreSQL
   const handleSavePolicy = () => {
+    if (totalWeightSum !== 100) {
+      setPublishError(`Total enabled component weights must equal 100% (currently ${totalWeightSum}%).`);
+      return;
+    }
+    setPublishError(null);
     setConfirmDialog({
       isOpen: true,
-      title: "Are you sure?",
-      message: `Are you sure you want to save this evaluation & grading policy for ${selectedClass?.code || "this course"}?`,
-      onConfirm: () => {
+      title: "Save Evaluation Policy?",
+      message: `Save this grading policy for ${selectedClass?.code || "this course"} to the database?`,
+      onConfirm: async () => {
         setConfirmDialog((prev) => ({ ...prev, isOpen: false }));
         if (selectedClassId) {
-          localStorage.setItem(`scholaris_eval_policy_${selectedClassId}`, JSON.stringify(policy));
-          setShowPolicyModal(false);
-          setPolicySavedToast(true);
-          setTimeout(() => setPolicySavedToast(false), 3000);
+          try {
+            await api.saveClassroomEvaluationPolicy(selectedClassId, policy);
+            setShowPolicyModal(false);
+            setPolicySavedToast(true);
+            setTimeout(() => setPolicySavedToast(false), 3000);
+          } catch (err: any) {
+            setPublishError(err?.message || "Failed to save grading policy.");
+          }
         }
       },
     });
   };
 
-  // Compute student final grades dynamically based on Teacher's Policy
+  // Compute student final grades strictly from real grade/attendance records & teacher inputs
   const gradeData = useCallback(() => {
     if (!selectedClass) return [];
 
-    return selectedClass.students.map((student, idx) => {
+    return selectedClass.students.map((student) => {
       const studentGrades = (selectedClass.gradeRecords || []).filter(g => g.classroomId === selectedClass.id && g.studentId === student.id);
       const studentAtt = (selectedClass.attendanceRecords || []).filter(g => g.classroomId === selectedClass.id && g.studentId === student.id);
-      
-      // 1. Attendance %
-      const present = studentAtt.filter(a => a.status === "present" || a.status === "late").length;
-      const attPct = studentAtt.length > 0 ? Math.round((present / studentAtt.length) * 100) : 85 + (idx % 12);
-      const attMark = policy.attendance.enabled ? Math.round((attPct / 100) * policy.attendance.weight) : 0;
 
-      // 2. Class Tests (CT) Best N Calculation
-      let ctScores: number[] = [];
+      // 1. Attendance % (real records only)
+      const present = studentAtt.filter(a => a.status === "present" || a.status === "late").length;
+      const attPct = studentAtt.length > 0 ? Math.round((present / studentAtt.length) * 100) : 0;
+      const attMark = policy.attendance.enabled && studentAtt.length > 0
+        ? Math.round((attPct / 100) * policy.attendance.weight)
+        : 0;
+
+      // 2. Class Tests (CT) Best N Calculation (real records only)
       const ctRecs = studentGrades.filter(g => g.testId);
-      if (ctRecs.length > 0) {
-        ctScores = ctRecs.map(r => Math.round((r.obtainedMarks / r.totalMarks) * 100));
-      } else {
-        const count = policy.ct.totalConducted || 5;
-        const base = 70 + (idx * 3) % 25;
-        ctScores = Array.from({ length: count }, (_, i) => Math.min(100, Math.max(40, base + ((i * 7 + idx * 5) % 20) - 5)));
-      }
-      ctScores.sort((a, b) => b - a);
+      const ctScores = ctRecs
+        .map(r => (r.totalMarks > 0 ? Math.round((r.obtainedMarks / r.totalMarks) * 100) : 0))
+        .sort((a, b) => b - a);
 
       let ctAvgPct = 0;
-      if (policy.ct.rule === "best_1") {
-        ctAvgPct = ctScores[0] || 0;
-      } else if (policy.ct.rule === "best_n") {
-        const take = Math.min(policy.ct.bestCount || 2, ctScores.length);
-        const bestScores = ctScores.slice(0, take);
-        ctAvgPct = bestScores.length > 0 ? Math.round(bestScores.reduce((a, b) => a + b, 0) / bestScores.length) : 0;
-      } else {
-        ctAvgPct = ctScores.length > 0 ? Math.round(ctScores.reduce((a, b) => a + b, 0) / ctScores.length) : 0;
+      if (ctScores.length > 0) {
+        if (policy.ct.rule === "best_1") {
+          ctAvgPct = ctScores[0] || 0;
+        } else if (policy.ct.rule === "best_n") {
+          const take = Math.min(policy.ct.bestCount || 2, ctScores.length);
+          const bestScores = ctScores.slice(0, take);
+          ctAvgPct = bestScores.length > 0 ? Math.round(bestScores.reduce((a, b) => a + b, 0) / bestScores.length) : 0;
+        } else {
+          ctAvgPct = Math.round(ctScores.reduce((a, b) => a + b, 0) / ctScores.length);
+        }
       }
       const ctMark = policy.ct.enabled ? Math.round((ctAvgPct / 100) * policy.ct.weight) : 0;
 
-      // 3. Assignments Best N Calculation
-      let assnScores: number[] = [];
+      // 3. Assignments Best N Calculation (real records only)
       const assnRecs = studentGrades.filter(g => g.assignmentId);
-      if (assnRecs.length > 0) {
-        assnScores = assnRecs.map(r => Math.round((r.obtainedMarks / r.totalMarks) * 100));
-      } else {
-        const count = policy.assignment.totalConducted || 3;
-        const base = 75 + (idx * 4) % 20;
-        assnScores = Array.from({ length: count }, (_, i) => Math.min(100, Math.max(45, base + ((i * 5 + idx * 3) % 18) - 4)));
-      }
-      assnScores.sort((a, b) => b - a);
+      const assnScores = assnRecs
+        .map(r => (r.totalMarks > 0 ? Math.round((r.obtainedMarks / r.totalMarks) * 100) : 0))
+        .sort((a, b) => b - a);
 
       let assnAvgPct = 0;
-      if (policy.assignment.rule === "best_1") {
-        assnAvgPct = assnScores[0] || 0;
-      } else if (policy.assignment.rule === "best_n") {
-        const take = Math.min(policy.assignment.bestCount || 2, assnScores.length);
-        const bestScores = assnScores.slice(0, take);
-        assnAvgPct = bestScores.length > 0 ? Math.round(bestScores.reduce((a, b) => a + b, 0) / bestScores.length) : 0;
-      } else {
-        assnAvgPct = assnScores.length > 0 ? Math.round(assnScores.reduce((a, b) => a + b, 0) / assnScores.length) : 0;
+      if (assnScores.length > 0) {
+        if (policy.assignment.rule === "best_1") {
+          assnAvgPct = assnScores[0] || 0;
+        } else if (policy.assignment.rule === "best_n") {
+          const take = Math.min(policy.assignment.bestCount || 2, assnScores.length);
+          const bestScores = assnScores.slice(0, take);
+          assnAvgPct = bestScores.length > 0 ? Math.round(bestScores.reduce((a, b) => a + b, 0) / bestScores.length) : 0;
+        } else {
+          assnAvgPct = Math.round(assnScores.reduce((a, b) => a + b, 0) / assnScores.length);
+        }
       }
       const assnMark = policy.assignment.enabled ? Math.round((assnAvgPct / 100) * policy.assignment.weight) : 0;
 
-      // 4. Custom/Editable Marks: Project, Midterm, Final Exam
+      // 4. Explicit Teacher-Entered Marks: Project, Midterm, Final Exam (no synthetic defaults)
       const custom = customMarksMap[student.id] || {};
-      const projPct = custom.project ?? (75 + (idx % 18));
-      const projMark = policy.project.enabled ? Math.round((projPct / 100) * policy.project.weight) : 0;
+      const projPct = custom.project ?? null;
+      const projMark = policy.project.enabled && projPct !== null ? Math.round((projPct / 100) * policy.project.weight) : 0;
 
-      const midPct = custom.midterm ?? (74 + (idx % 20));
-      const midtermMark = policy.midterm.enabled ? Math.round((midPct / 100) * policy.midterm.weight) : 0;
+      const midPct = custom.midterm ?? null;
+      const midtermMark = policy.midterm.enabled && midPct !== null ? Math.round((midPct / 100) * policy.midterm.weight) : 0;
 
-      const finalPct = custom.finalExam ?? (76 + (idx % 18));
-      const finalExamMark = policy.finalExam.enabled ? Math.round((finalPct / 100) * policy.finalExam.weight) : 0;
+      const finalPct = custom.finalExam ?? null;
+      const finalExamMark = policy.finalExam.enabled && finalPct !== null ? Math.round((finalPct / 100) * policy.finalExam.weight) : 0;
 
       // Total Weighted Score Out of 100
       const totalScore = ctMark + assnMark + projMark + attMark + midtermMark + finalExamMark;
@@ -426,8 +433,11 @@ function TeacherEvaluationBody({ classrooms, initialClassroomId }: { classrooms:
       return {
         ...student,
         attPct,
+        hasAttendance: studentAtt.length > 0,
         ctAvgPct,
+        hasCt: ctScores.length > 0,
         assnAvgPct,
+        hasAssn: assnScores.length > 0,
         projPct,
         midPct,
         finalPct,
@@ -449,25 +459,36 @@ function TeacherEvaluationBody({ classrooms, initialClassroomId }: { classrooms:
     !search || s.name.toLowerCase().includes(search.toLowerCase()) || s.rollNo.toLowerCase().includes(search.toLowerCase())
   );
 
-  // Update custom mark helper
-  const handleUpdateCustomMark = (studentId: string, field: "midterm" | "finalExam" | "project", val: number) => {
-    setCustomMarksMap(prev => ({
-      ...prev,
-      [studentId]: {
-        ...prev[studentId],
-        [field]: Math.min(100, Math.max(0, val)),
-      },
-    }));
+  // Update custom mark helper (supports empty input so unentered marks are never fabricated)
+  const handleUpdateCustomMark = (studentId: string, field: "midterm" | "finalExam" | "project", rawVal: string) => {
+    setCustomMarksMap(prev => {
+      const nextStudent = { ...prev[studentId] };
+      if (rawVal.trim() === "") {
+        delete nextStudent[field];
+      } else {
+        nextStudent[field] = Math.min(100, Math.max(0, Number(rawVal) || 0));
+      }
+      return {
+        ...prev,
+        [studentId]: nextStudent,
+      };
+    });
   };
 
   const [isPublishing, setIsPublishing] = useState(false);
   const [publishedToast, setPublishedToast] = useState<string | null>(null);
+  const [publishError, setPublishError] = useState<string | null>(null);
 
   const handlePublishTranscript = async () => {
     if (!selectedClassId || !selectedClass) return;
+    if (totalWeightSum !== 100) {
+      setPublishError(`Cannot publish grades: evaluation weightages sum to ${totalWeightSum}% instead of 100%.`);
+      return;
+    }
     const allEvaluated = gradeData();
     if (allEvaluated.length === 0) return;
 
+    setPublishError(null);
     setIsPublishing(true);
     try {
       const res = await api.publishCourseEvaluation({
@@ -488,7 +509,7 @@ function TeacherEvaluationBody({ classrooms, initialClassroomId }: { classrooms:
       setPublishedToast(`Published official transcript grades for ${res.savedCount || allEvaluated.length} students in ${selectedClass.code}!`);
       setTimeout(() => setPublishedToast(null), 4000);
     } catch (err: any) {
-      alert(err.message || "Failed to publish transcript grades.");
+      setPublishError(err?.message || "Failed to publish transcript grades.");
     } finally {
       setIsPublishing(false);
     }
@@ -612,6 +633,17 @@ function TeacherEvaluationBody({ classrooms, initialClassroomId }: { classrooms:
         <div className="bg-emerald-700 text-white px-3.5 py-2 rounded-xl flex items-center gap-2 text-[11px] shadow-sm animate-in slide-in-from-top-2">
           <CheckCircle2 className="w-4 h-4 text-white shrink-0" />
           <span className="font-bold">{publishedToast}</span>
+        </div>
+      )}
+      {publishError && (
+        <div className="bg-rose-50 border border-rose-200 text-rose-800 px-3.5 py-2 rounded-xl flex items-center justify-between gap-2 text-[11px] shadow-sm">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span className="font-semibold">{publishError}</span>
+          </div>
+          <button onClick={() => setPublishError(null)} className="text-rose-600 hover:text-rose-800">
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
 
@@ -756,13 +788,25 @@ function TeacherEvaluationBody({ classrooms, initialClassroomId }: { classrooms:
 
                       {policy.ct.enabled && (
                         <td className="px-4 py-3.5 font-bold text-slate-800">
-                          {s.ctMark} <span className="text-[10px] text-slate-400 font-normal">({s.ctAvgPct}%)</span>
+                          {s.hasCt ? (
+                            <>
+                              {s.ctMark} <span className="text-[10px] text-slate-400 font-normal">({s.ctAvgPct}%)</span>
+                            </>
+                          ) : (
+                            <span className="text-[11px] text-slate-400 font-medium">—</span>
+                          )}
                         </td>
                       )}
 
                       {policy.assignment.enabled && (
                         <td className="px-4 py-3.5 font-bold text-slate-800">
-                          {s.assnMark} <span className="text-[10px] text-slate-400 font-normal">({s.assnAvgPct}%)</span>
+                          {s.hasAssn ? (
+                            <>
+                              {s.assnMark} <span className="text-[10px] text-slate-400 font-normal">({s.assnAvgPct}%)</span>
+                            </>
+                          ) : (
+                            <span className="text-[11px] text-slate-400 font-medium">—</span>
+                          )}
                         </td>
                       )}
 
@@ -772,8 +816,9 @@ function TeacherEvaluationBody({ classrooms, initialClassroomId }: { classrooms:
                             type="number"
                             min="0"
                             max="100"
-                            value={s.projPct}
-                            onChange={(e) => handleUpdateCustomMark(s.id, "project", Number(e.target.value))}
+                            placeholder="0"
+                            value={s.projPct ?? ""}
+                            onChange={(e) => handleUpdateCustomMark(s.id, "project", e.target.value)}
                             className="w-14 px-2 py-1 text-xs border border-slate-200 rounded-lg text-center font-bold focus:outline-none focus:border-slate-900 bg-slate-50"
                             title="Enter Project % mark (0-100)"
                           />
@@ -783,7 +828,13 @@ function TeacherEvaluationBody({ classrooms, initialClassroomId }: { classrooms:
 
                       {policy.attendance.enabled && (
                         <td className="px-4 py-3.5 font-bold text-slate-800">
-                          {s.attMark} <span className="text-[10px] text-slate-400 font-normal">({s.attPct}%)</span>
+                          {s.hasAttendance ? (
+                            <>
+                              {s.attMark} <span className="text-[10px] text-slate-400 font-normal">({s.attPct}%)</span>
+                            </>
+                          ) : (
+                            <span className="text-[11px] text-slate-400 font-medium">—</span>
+                          )}
                         </td>
                       )}
 
@@ -793,8 +844,9 @@ function TeacherEvaluationBody({ classrooms, initialClassroomId }: { classrooms:
                             type="number"
                             min="0"
                             max="100"
-                            value={s.midPct}
-                            onChange={(e) => handleUpdateCustomMark(s.id, "midterm", Number(e.target.value))}
+                            placeholder="0"
+                            value={s.midPct ?? ""}
+                            onChange={(e) => handleUpdateCustomMark(s.id, "midterm", e.target.value)}
                             className="w-14 px-2 py-1 text-xs border border-slate-200 rounded-lg text-center font-bold focus:outline-none focus:border-slate-900 bg-slate-50"
                             title="Enter Midterm % mark (0-100)"
                           />
@@ -808,8 +860,9 @@ function TeacherEvaluationBody({ classrooms, initialClassroomId }: { classrooms:
                             type="number"
                             min="0"
                             max="100"
-                            value={s.finalPct}
-                            onChange={(e) => handleUpdateCustomMark(s.id, "finalExam", Number(e.target.value))}
+                            placeholder="0"
+                            value={s.finalPct ?? ""}
+                            onChange={(e) => handleUpdateCustomMark(s.id, "finalExam", e.target.value)}
                             className="w-14 px-2 py-1 text-xs border border-slate-200 rounded-lg text-center font-bold focus:outline-none focus:border-slate-900 bg-slate-50"
                             title="Enter Final Exam % mark (0-100)"
                           />

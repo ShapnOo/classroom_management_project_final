@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { authorizeRoles } from "../../middleware/auth.js";
 import {
   getTeachers, createTeacher, updateTeacher, deleteTeacher,
   getStudents, createStudent, updateStudent, deleteStudent,
@@ -8,23 +9,23 @@ import {
 
 const router = Router();
 
-// Teachers
+// Teachers (readable by portal roles; mutations admin-only)
 router.get("/teachers", getTeachers);
-router.post("/teachers", createTeacher);
-router.put("/teachers/:id", updateTeacher);
-router.delete("/teachers/:id", deleteTeacher);
+router.post("/teachers", authorizeRoles("admin"), createTeacher);
+router.put("/teachers/:id", authorizeRoles("admin"), updateTeacher);
+router.delete("/teachers/:id", authorizeRoles("admin"), deleteTeacher);
 
-// Students
-router.get("/students", getStudents);
-router.post("/students", createStudent);
-router.put("/students/:id", updateStudent);
-router.post("/students/:id/approve", approveStudent);
-router.post("/students/:id/reject", rejectStudent);
-router.delete("/students/:id", deleteStudent);
+// Students (readable by admin/teacher; mutations admin-only)
+router.get("/students", authorizeRoles("admin", "teacher"), getStudents);
+router.post("/students", authorizeRoles("admin"), createStudent);
+router.put("/students/:id", authorizeRoles("admin"), updateStudent);
+router.post("/students/:id/approve", authorizeRoles("admin"), approveStudent);
+router.post("/students/:id/reject", authorizeRoles("admin"), rejectStudent);
+router.delete("/students/:id", authorizeRoles("admin"), deleteStudent);
 
-// Admins
-router.get("/admins", getAdmins);
-router.post("/admins", createAdmin);
-router.delete("/admins/:id", deleteAdmin);
+// Admins (strictly admin-only)
+router.get("/admins", authorizeRoles("admin"), getAdmins);
+router.post("/admins", authorizeRoles("admin"), createAdmin);
+router.delete("/admins/:id", authorizeRoles("admin"), deleteAdmin);
 
 export default router;

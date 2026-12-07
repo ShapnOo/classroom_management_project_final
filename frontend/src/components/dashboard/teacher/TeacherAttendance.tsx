@@ -31,10 +31,15 @@ export default function TeacherAttendance({ courseId }: TeacherAttendanceProps) 
   const {
     getMyClassroomViews, classSessions, attendanceRecords, isLoading,
     fetchClassrooms, fetchCourses, fetchBatches, fetchSessions, fetchStudents,
-    fetchClassSessions, fetchAttendanceRecords,
+    fetchClassSessions, fetchAttendanceRecords, fetchTeachers,
   } = useStore();
 
+  const [activeTab, setActiveTab] = useState<"students" | "sessions">("students");
+  const [search, setSearch] = useState("");
+  const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null);
+
   useEffect(() => {
+    fetchTeachers();
     fetchClassrooms();
     fetchCourses();
     fetchBatches();
@@ -49,11 +54,6 @@ export default function TeacherAttendance({ courseId }: TeacherAttendanceProps) 
   if (isLoading && myClassrooms.length === 0) {
     return <TableSkeleton rows={5} cols={5} />;
   }
-
-
-  const [activeTab, setActiveTab] = useState<"students" | "sessions">("students");
-  const [search, setSearch] = useState("");
-  const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null);
 
   // If a classroomId is provided, show that classroom's attendance
   // Otherwise show classroom picker

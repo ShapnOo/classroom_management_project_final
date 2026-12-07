@@ -3,10 +3,11 @@ import crypto from "crypto";
 import { pool } from "../../config/db.js";
 import { sendSuccess, sendError } from "../../utils/response.js";
 import type { AuthenticatedRequest } from "../../middleware/auth.js";
+import { resolveTeacherId } from "../../utils/ownership.js";
 
 /**
  * Get class reschedule and swap requests.
- * If user is a teacher, filters requests where requested_by_teacher_id = user.id or target_teacher_id = user.id
+ * If user is a teacher, filters requests where requested_by_teacher_id = teacherId or target_teacher_id = teacherId
  */
 export const getReschedules = async (req: Request, res: Response) => {
   try {
@@ -28,8 +29,9 @@ export const getReschedules = async (req: Request, res: Response) => {
     const params: any[] = [];
 
     if (authUser && authUser.role === "teacher") {
+      const resolvedTeacherId = await resolveTeacherId(authUser);
       queryText += " WHERE (r.requested_by_teacher_id = $1 OR r.target_teacher_id = $1)";
-      params.push(authUser.id);
+      params.push(resolvedTeacherId);
     }
 
     queryText += " ORDER BY r.created_at DESC";
@@ -91,8 +93,21 @@ export const createReschedule = async (req: Request, res: Response) => {
       return sendError(res, "Classroom, original date, new date, time, and reason are required", 400);
     }
 
-    const teacherId = (authUser && authUser.role === "teacher") ? authUser.id : req.body.requestedByTeacherId;
-    if (!teacherId) return sendError(res, "Teacher ID is required", 400);
+    const resolvedTeacherId = (authUser && authUser.role === "teacher")
+      ? await resolveTeacherId(authUser)
+      : req.body.requestedByTeacherId;
+    if (!resolvedTeacherId) return sendError(res, "Teacher ID is required", 400);
+
+    // Ensure teacher owns the classroom they are rescheduling
+    if (authUser && authUser.role === "teacher") {
+      const { rows: clsCheck } = await pool.query(
+        "SELECT id FROM classrooms WHERE id = $1 AND teacher_id = $2",
+        [classroomId, resolvedTeacherId]
+      );
+      if (clsCheck.length === 0) {
+        return sendError(res, "Forbidden: you can only reschedule your own classrooms", 403);
+      }
+    }
 
     const id = crypto.randomUUID();
     const status = requestType === "Swap" ? "Pending" : "Approved"; // Auto-approve single teacher reschedules or keep pending for swaps
@@ -106,7 +121,7 @@ export const createReschedule = async (req: Request, res: Response) => {
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
       RETURNING *
     `, [
-      id, classroomId, scheduleId || null, requestType || "Reschedule", teacherId,
+      id, classroomId, scheduleId || null, requestType || "Reschedule", resolvedTeacherId,
       targetTeacherId || null, targetClassroomId || null, originalDate, originalTime || "Scheduled Time",
       newDate, newStartTime, newEndTime, newRoom || null, reason, status
     ]);
@@ -122,11 +137,26 @@ export const createReschedule = async (req: Request, res: Response) => {
  */
 export const updateRescheduleStatus = async (req: Request, res: Response) => {
   try {
+    const authUser = (req as AuthenticatedRequest).user;
     const { id } = req.params;
     const { status } = req.body; // 'Approved' | 'Rejected' | 'Cancelled'
 
     if (!["Approved", "Rejected", "Cancelled"].includes(status)) {
       return sendError(res, "Invalid status update value", 400);
+    }
+
+    const { rows: existingRows } = await pool.query("SELECT * FROM class_reschedules WHERE id = $1", [id]);
+    if (existingRows.length === 0) return sendError(res, "Reschedule request not found", 404);
+    const existing = existingRows[0];
+
+    if (authUser && authUser.role === "teacher") {
+      const resolvedTeacherId = await resolveTeacherId(authUser);
+      if (status === "Cancelled" && existing.requested_by_teacher_id !== resolvedTeacherId) {
+        return sendError(res, "Forbidden: only the requester can cancel this request", 403);
+      }
+      if ((status === "Approved" || status === "Rejected") && existing.target_teacher_id !== resolvedTeacherId) {
+        return sendError(res, "Forbidden: only the target teacher can approve or reject a swap request", 403);
+      }
     }
 
     const { rows } = await pool.query(`
@@ -135,8 +165,6 @@ export const updateRescheduleStatus = async (req: Request, res: Response) => {
       WHERE id = $2
       RETURNING *
     `, [status, id]);
-
-    if (rows.length === 0) return sendError(res, "Reschedule request not found", 404);
 
     sendSuccess(res, rows[0], `Reschedule request ${status.toLowerCase()} successfully`);
   } catch (err: any) {

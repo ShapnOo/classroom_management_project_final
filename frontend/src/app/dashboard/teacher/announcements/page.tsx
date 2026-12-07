@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import AnnouncementsManager from "@/components/dashboard/shared/AnnouncementsManager";
 import { authStorage } from "@/lib/api";
-import { CURRENT_TEACHER_ID } from "@/lib/seedData";
 
 export default function TeacherAnnouncementsPage() {
   const [user, setUser] = useState<{ id: string; name: string } | null>(null);
@@ -16,7 +15,7 @@ export default function TeacherAnnouncementsPage() {
   return (
     <AnnouncementsManager
       role="Teacher"
-      authorId={user?.id || CURRENT_TEACHER_ID}
+      authorId={user?.id || ""}
       authorName={user?.name || "Faculty Member"}
     />
   );

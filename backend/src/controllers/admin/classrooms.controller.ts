@@ -1,6 +1,8 @@
 import { Request, Response } from "express";
 import { pool } from "../../config/db.js";
 import { sendSuccess, sendError } from "../../utils/response.js";
+import { canAccessClassroomAsTeacherOrAdmin, resolveTeacherId } from "../../utils/ownership.js";
+import type { AuthenticatedRequest } from "../../middleware/auth.js";
 import crypto from "crypto";
 
 const genId = () => crypto.randomUUID();
@@ -106,6 +108,21 @@ export const getClassroomById = async (req: Request, res: Response) => {
     if (rows.length === 0) return sendError(res, "Classroom not found", 404);
 
     const classroom = rows[0];
+    const authUser = (req as AuthenticatedRequest).user;
+    if (authUser?.role === "teacher") {
+      const teacherId = await resolveTeacherId(authUser);
+      if (classroom.teacher_id !== teacherId) {
+        return sendError(res, "Forbidden: you are not assigned to this classroom", 403);
+      }
+    } else if (authUser?.role === "student") {
+      const { rows: sRows } = await pool.query(
+        "SELECT batch_id FROM students WHERE LOWER(email) = LOWER($1) OR id = $2 LIMIT 1",
+        [authUser.email, authUser.id]
+      );
+      if (!sRows[0] || sRows[0].batch_id !== classroom.batch_id) {
+        return sendError(res, "Forbidden: you are not enrolled in this classroom's batch", 403);
+      }
+    }
     const { rows: schedules } = await pool.query("SELECT * FROM class_schedules WHERE classroom_id = $1", [id]);
     const { rows: rawSyllabusTopics } = await pool.query("SELECT * FROM syllabus_topics WHERE course_id = $1 ORDER BY week ASC", [classroom.course_id]);
     const syllabusTopics = rawSyllabusTopics.map(r => ({
@@ -194,7 +211,13 @@ export const createClassroom = async (req: Request, res: Response) => {
 export const updateClassroom = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    const authUser = (req as AuthenticatedRequest).user;
+    if (!(await canAccessClassroomAsTeacherOrAdmin(req, id))) {
+      return sendError(res, "Forbidden: you cannot modify another teacher's classroom", 403);
+    }
+
     const { courseId, batchId, teacherId, room, startDate, endDate, status, classesCompleted, totalClasses, colorIndex, semester } = req.body;
+    const isTeacher = authUser?.role === "teacher";
     const { rows } = await pool.query(`
       UPDATE classrooms 
       SET course_id = COALESCE($1, course_id),
@@ -209,7 +232,20 @@ export const updateClassroom = async (req: Request, res: Response) => {
           color_index = COALESCE($10, color_index),
           semester = COALESCE($11, semester)
       WHERE id = $12 RETURNING *
-    `, [courseId, batchId, teacherId, room, startDate, endDate, status, classesCompleted, totalClasses, colorIndex, semester, id]);
+    `, [
+      isTeacher ? null : courseId,
+      isTeacher ? null : batchId,
+      isTeacher ? null : teacherId,
+      isTeacher ? null : room,
+      isTeacher ? null : startDate,
+      isTeacher ? null : endDate,
+      status,
+      classesCompleted,
+      totalClasses,
+      colorIndex,
+      isTeacher ? null : semester,
+      id,
+    ]);
     if (rows.length === 0) return sendError(res, "Classroom not found", 404);
     sendSuccess(res, rows[0], "Classroom updated successfully");
   } catch (err: any) {
@@ -222,6 +258,44 @@ export const deleteClassroom = async (req: Request, res: Response) => {
     const { id } = req.params;
     await pool.query("DELETE FROM classrooms WHERE id = $1", [id]);
     sendSuccess(res, { id }, "Classroom deleted successfully");
+  } catch (err: any) {
+    sendError(res, err.message);
+  }
+};
+
+export const getClassroomPolicy = async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    if (!(await canAccessClassroomAsTeacherOrAdmin(req, id))) {
+      return sendError(res, "Forbidden: you cannot access policy for this classroom", 403);
+    }
+    const { rows } = await pool.query(
+      "SELECT id, evaluation_policy FROM classrooms WHERE id = $1 LIMIT 1",
+      [id]
+    );
+    if (rows.length === 0) return sendError(res, "Classroom not found", 404);
+    sendSuccess(res, { classroomId: id, policy: rows[0].evaluation_policy || null }, "Classroom policy retrieved");
+  } catch (err: any) {
+    sendError(res, err.message);
+  }
+};
+
+export const saveClassroomPolicy = async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    if (!(await canAccessClassroomAsTeacherOrAdmin(req, id))) {
+      return sendError(res, "Forbidden: you cannot modify policy for another teacher's classroom", 403);
+    }
+    const { policy } = req.body;
+    if (!policy || typeof policy !== "object") {
+      return sendError(res, "Valid evaluation policy object is required", 400);
+    }
+    const { rows } = await pool.query(
+      "UPDATE classrooms SET evaluation_policy = $1::jsonb WHERE id = $2 RETURNING id, evaluation_policy",
+      [JSON.stringify(policy), id]
+    );
+    if (rows.length === 0) return sendError(res, "Classroom not found", 404);
+    sendSuccess(res, { classroomId: id, policy: rows[0].evaluation_policy }, "Evaluation policy saved to database");
   } catch (err: any) {
     sendError(res, err.message);
   }

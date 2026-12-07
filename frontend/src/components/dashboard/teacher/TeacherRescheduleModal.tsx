@@ -18,7 +18,13 @@ export default function TeacherRescheduleModal({
   initialClassroom,
   initialScheduleId,
 }: TeacherRescheduleModalProps) {
-  const { classrooms, schedules, courses, batches, teachers, createRescheduleRequest, fetchReschedules } = useStore();
+  const { classrooms, schedules, courses, batches, teachers, getActiveTeacherId, fetchTeachers, createRescheduleRequest, fetchReschedules } = useStore();
+
+  useEffect(() => {
+    if (isOpen) {
+      fetchTeachers();
+    }
+  }, [isOpen]);
 
   const [requestType, setRequestType] = useState<"Reschedule" | "Swap">("Reschedule");
   
@@ -73,7 +79,7 @@ export default function TeacherRescheduleModal({
     }
   }, [currentSchedule, currentClassroom]);
 
-  const currentTeacherId = currentClassroom?.teacherId || "t1000000-0000-4000-a000-000000000001";
+  const currentTeacherId = currentClassroom?.teacherId || getActiveTeacherId();
 
   // Target teacher classrooms & schedules for slot swap
   const eligibleSwapTeachers = teachers.filter((t) => t.id !== currentTeacherId);

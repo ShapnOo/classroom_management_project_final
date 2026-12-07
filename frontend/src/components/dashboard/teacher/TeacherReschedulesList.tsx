@@ -1,8 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useStore } from "@/lib/store";
-import { CURRENT_TEACHER_ID } from "@/lib/seedData";
 import { ClassReschedule } from "@/lib/types";
 import {
   Calendar,
@@ -21,10 +20,17 @@ import {
 import TeacherRescheduleModal from "./TeacherRescheduleModal";
 
 export default function TeacherReschedulesList() {
-  const { reschedules, fetchReschedules, respondRescheduleRequest } = useStore();
+  const { reschedules, fetchReschedules, fetchTeachers, getActiveTeacherId, respondRescheduleRequest } = useStore();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<"all" | "my_requests" | "incoming_swaps">("all");
   const [processingId, setProcessingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetchTeachers();
+    fetchReschedules();
+  }, []);
+
+  const activeTeacherId = getActiveTeacherId();
 
   // Helper getters for dual camelCase & snake_case support
   const getTeacherId = (r: ClassReschedule) => r.teacher_id || r.requestedByTeacherId;
@@ -38,16 +44,16 @@ export default function TeacherReschedulesList() {
     const targetTeacherId = getTargetTeacherId(r);
 
     if (activeTab === "my_requests") {
-      return teacherId === CURRENT_TEACHER_ID;
+      return teacherId === activeTeacherId;
     }
     if (activeTab === "incoming_swaps") {
-      return targetTeacherId === CURRENT_TEACHER_ID;
+      return targetTeacherId === activeTeacherId;
     }
     return true;
   });
 
   const incomingSwapsCount = reschedules.filter(
-    (r: ClassReschedule) => getTargetTeacherId(r) === CURRENT_TEACHER_ID && getStatus(r) === "pending"
+    (r: ClassReschedule) => getTargetTeacherId(r) === activeTeacherId && getStatus(r) === "pending"
   ).length;
 
   const handleRespond = async (id: string, status: "approved" | "rejected" | "cancelled") => {
@@ -148,7 +154,7 @@ export default function TeacherReschedulesList() {
               : "text-slate-600 hover:text-slate-900"
           }`}
         >
-          My Requests ({reschedules.filter((r: ClassReschedule) => getTeacherId(r) === CURRENT_TEACHER_ID).length})
+          My Requests ({reschedules.filter((r: ClassReschedule) => getTeacherId(r) === activeTeacherId).length})
         </button>
         <button
           onClick={() => setActiveTab("incoming_swaps")}
@@ -184,8 +190,8 @@ export default function TeacherReschedulesList() {
             const reqStatus = getStatus(req);
             const reqType = getType(req);
 
-            const isMyRequest = reqTeacherId === CURRENT_TEACHER_ID;
-            const isTargetTeacher = reqTargetTeacherId === CURRENT_TEACHER_ID;
+            const isMyRequest = reqTeacherId === activeTeacherId;
+            const isTargetTeacher = reqTargetTeacherId === activeTeacherId;
             const isPending = reqStatus === "pending";
 
             const courseCode = req.course_code || req.courseCode || "CSE-401";

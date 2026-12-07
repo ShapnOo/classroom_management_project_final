@@ -11,6 +11,15 @@ import type {
 } from "./types";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001/api";
+const API_ORIGIN = API_BASE_URL.replace(/\/api\/?$/, "");
+
+export function resolveFileUrl(url?: string | null): string {
+  if (!url || url.startsWith("#")) return "";
+  if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:") || url.startsWith("blob:")) {
+    return url;
+  }
+  return url.startsWith("/") ? `${API_ORIGIN}${url}` : `${API_ORIGIN}/${url}`;
+}
 
 export interface ApiResponse<T = any> {
   success: boolean;
@@ -630,6 +639,40 @@ export const api = {
       "/admin/activities/evaluation/publish",
       { method: "POST", body: JSON.stringify(payload) }
     ),
+  getClassroomEvaluationPolicy: (classroomId: string) =>
+    request<{ classroomId: string; policy: any | null }>(`/teacher/classrooms/${classroomId}/policy`),
+  saveClassroomEvaluationPolicy: (classroomId: string, policy: any) =>
+    request<{ classroomId: string; policy: any }>(`/teacher/classrooms/${classroomId}/policy`, {
+      method: "PUT",
+      body: JSON.stringify({ policy }),
+    }),
+  getTeacherProfile: () =>
+    request<{
+      id: string;
+      name: string;
+      email: string;
+      designation: string;
+      departmentId: string | null;
+      departmentName: string;
+      departmentCode: string;
+      phone: string;
+      bio: string;
+      classroomCount: number;
+      studentCount: number;
+      notificationPrefs: {
+        emailNotifs: boolean;
+        classAlerts: boolean;
+        gradeAlerts: boolean;
+      };
+      createdAt?: string;
+    }>("/teacher/profile"),
+  updateTeacherProfile: (data: { phone?: string; bio?: string }) =>
+    request<any>("/teacher/profile", { method: "PUT", body: JSON.stringify(data) }),
+  updateTeacherSettings: (prefs: { emailNotifs: boolean; classAlerts: boolean; gradeAlerts: boolean }) =>
+    request<{ notificationPrefs: { emailNotifs: boolean; classAlerts: boolean; gradeAlerts: boolean } }>(
+      "/teacher/settings",
+      { method: "PUT", body: JSON.stringify(prefs) }
+    ),
 
   // ── Announcements ──
   getAnnouncements: async (): Promise<Announcement[]> => {
@@ -648,12 +691,33 @@ export const api = {
       courseId: r.course_id || undefined,
       status: r.status,
       priority: r.priority,
+      attachment: r.attachment_name && r.attachment_url ? {
+        name: r.attachment_name,
+        type: (r.attachment_name.toLowerCase().endsWith(".pdf") || r.attachment_url.startsWith("data:application/pdf"))
+          ? "application/pdf"
+          : "application/octet-stream",
+        dataUrl: resolveFileUrl(r.attachment_url),
+      } : undefined,
     }));
   },
   createAnnouncement: (data: Omit<Announcement, "id">) =>
-    request<Announcement>("/admin/announcements", { method: "POST", body: JSON.stringify(data) }),
+    request<Announcement>("/admin/announcements", {
+      method: "POST",
+      body: JSON.stringify({
+        ...data,
+        attachmentName: data.attachment?.name,
+        attachmentUrl: data.attachment?.dataUrl,
+      }),
+    }),
   updateAnnouncement: (id: string, data: Partial<Announcement>) =>
-    request<Announcement>(`/admin/announcements/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+    request<Announcement>(`/admin/announcements/${id}`, {
+      method: "PUT",
+      body: JSON.stringify({
+        ...data,
+        attachmentName: data.attachment?.name,
+        attachmentUrl: data.attachment?.dataUrl,
+      }),
+    }),
   deleteAnnouncement: (id: string) =>
     request<{ message: string }>(`/admin/announcements/${id}`, { method: "DELETE" }),
 
@@ -855,6 +919,7 @@ export interface TeacherDashboardData {
     totalTopics: number;
     completedTopics: number;
     progress: number;
+    attendanceRate?: number;
   }>;
   recentSessions: Array<{
     id: string;

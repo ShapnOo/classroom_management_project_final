@@ -34,10 +34,12 @@ export default function ClientProviders({ children }: { children: ReactNode }) {
       pathname.startsWith("/dashboard/student")
     ) {
       if (!pathname.startsWith(expectedPrefix)) {
+        setAuthorized(false);
         router.replace(expectedPrefix);
         return;
       }
     } else if (pathname === "/dashboard") {
+      setAuthorized(false);
       router.replace(expectedPrefix);
       return;
     }

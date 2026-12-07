@@ -1,6 +1,8 @@
 import { Request, Response } from "express";
 import { pool } from "../../config/db.js";
 import { sendSuccess, sendError } from "../../utils/response.js";
+import { resolveTeacherId } from "../../utils/ownership.js";
+import type { AuthenticatedRequest } from "../../middleware/auth.js";
 
 export const getDashboardStats = async (req: Request, res: Response) => {
   try {
@@ -61,6 +63,27 @@ export const getAttendanceReport = async (req: Request, res: Response) => {
 export const getStudentTranscript = async (req: Request, res: Response) => {
   try {
     const { studentId } = req.params;
+    const authUser = (req as AuthenticatedRequest).user;
+    if (authUser?.role === "student" && authUser.id !== studentId) {
+      const { rows: selfRows } = await pool.query(
+        "SELECT id FROM students WHERE LOWER(email) = LOWER($1) LIMIT 1",
+        [authUser.email]
+      );
+      if (!selfRows[0] || selfRows[0].id !== studentId) {
+        return sendError(res, "Forbidden: you can only view your own transcript", 403);
+      }
+    } else if (authUser?.role === "teacher") {
+      const teacherId = await resolveTeacherId(authUser);
+      const { rows: teachCheck } = await pool.query(
+        `SELECT 1 FROM students s
+         JOIN classrooms c ON c.batch_id = s.batch_id
+         WHERE s.id = $1 AND c.teacher_id = $2 LIMIT 1`,
+        [studentId, teacherId]
+      );
+      if (teachCheck.length === 0) {
+        return sendError(res, "Forbidden: student is not in any of your assigned batches", 403);
+      }
+    }
 
     // Fetch student info with department, program and batch details
     const { rows: studentRows } = await pool.query(`

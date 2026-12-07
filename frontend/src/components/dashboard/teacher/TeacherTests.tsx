@@ -31,10 +31,18 @@ import { TableSkeleton } from "@/components/ui/Skeleton";
 export default function TeacherTests({ courseId }: TeacherTestsProps) {
   const {
     getMyClassroomViews, tests, isLoading, addTest, updateTest, deleteTest,
-    fetchClassrooms, fetchCourses, fetchBatches, fetchStudents, fetchTests
+    fetchClassrooms, fetchCourses, fetchBatches, fetchStudents, fetchTests, fetchTeachers
   } = useStore();
 
+  const [search, setSearch]   = useState("");
+  const [viewMode, setViewMode] = useState<"grid" | "list">("list");
+  const [isOpen, setIsOpen]   = useState(false);
+  const [editing, setEditing] = useState<Test | null>(null);
+  const [form, setForm]       = useState<Form>({ ...EMPTY, classroomId: courseId ?? "" });
+  const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null);
+
   useEffect(() => {
+    fetchTeachers();
     fetchClassrooms();
     fetchCourses();
     fetchBatches();
@@ -47,13 +55,6 @@ export default function TeacherTests({ courseId }: TeacherTestsProps) {
   }
 
   const myClassrooms = getMyClassroomViews();
-
-  const [search, setSearch]   = useState("");
-  const [viewMode, setViewMode] = useState<"grid" | "list">("list");
-  const [isOpen, setIsOpen]   = useState(false);
-  const [editing, setEditing] = useState<Test | null>(null);
-  const [form, setForm]       = useState<Form>({ ...EMPTY, classroomId: courseId ?? "" });
-  const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null);
 
   // ── BATCH / CLASSROOM PICKER ──────────────────────────────────────────────────────
   if (!courseId) {

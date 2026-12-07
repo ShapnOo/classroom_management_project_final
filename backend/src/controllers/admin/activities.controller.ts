@@ -1,6 +1,12 @@
 import { Request, Response } from "express";
 import { pool } from "../../config/db.js";
 import { sendSuccess, sendError } from "../../utils/response.js";
+import {
+  canAccessClassroomAsTeacherOrAdmin,
+  canAccessClassroomRecord,
+  resolveTeacherId,
+} from "../../utils/ownership.js";
+import type { AuthenticatedRequest } from "../../middleware/auth.js";
 import crypto from "crypto";
 
 const genId = () => crypto.randomUUID();
@@ -9,6 +15,7 @@ const genId = () => crypto.randomUUID();
 export const getClassSessions = async (req: Request, res: Response) => {
   try {
     const { classroomId } = req.query;
+    const authUser = (req as AuthenticatedRequest).user;
     let queryText = `
       SELECT cs.*, c.room, cr.title as course_title, cr.code as course_code,
              b.name as batch_name, t.name as teacher_name,
@@ -22,9 +29,18 @@ export const getClassSessions = async (req: Request, res: Response) => {
       JOIN teachers t ON c.teacher_id = t.id
     `;
     const params: any[] = [];
+    const conditions: string[] = [];
     if (classroomId) {
-      queryText += " WHERE cs.classroom_id = $1";
       params.push(classroomId);
+      conditions.push(`cs.classroom_id = $${params.length}`);
+    }
+    if (authUser?.role === "teacher") {
+      const teacherId = await resolveTeacherId(authUser);
+      params.push(teacherId);
+      conditions.push(`c.teacher_id = $${params.length}`);
+    }
+    if (conditions.length > 0) {
+      queryText += " WHERE " + conditions.join(" AND ");
     }
     queryText += " ORDER BY cs.conducted_at DESC";
 
@@ -40,6 +56,9 @@ export const createClassSession = async (req: Request, res: Response) => {
     const { id: reqId, classroomId, date, topicCovered, notes, duration } = req.body;
     if (!classroomId || !topicCovered) {
       return sendError(res, "Classroom ID and topic are required", 400);
+    }
+    if (!(await canAccessClassroomAsTeacherOrAdmin(req, classroomId))) {
+      return sendError(res, "Forbidden: you can only record sessions for your own classrooms", 403);
     }
     const id = reqId || genId();
     const { rows } = await pool.query(`
@@ -61,12 +80,14 @@ export const createClassSession = async (req: Request, res: Response) => {
 export const getAttendanceLogs = async (req: Request, res: Response) => {
   try {
     const { classroomId, sessionId } = req.query;
+    const authUser = (req as AuthenticatedRequest).user;
     let queryText = `
       SELECT ar.*, s.name as student_name, s.roll_no as student_roll_no, s.email as student_email,
              cs.topic_covered, cs.date as session_date
       FROM attendance_records ar
       JOIN students s ON ar.student_id = s.id
       JOIN class_sessions cs ON ar.session_id = cs.id
+      JOIN classrooms c ON ar.classroom_id = c.id
     `;
     const params: any[] = [];
     const conditions: string[] = [];
@@ -78,6 +99,11 @@ export const getAttendanceLogs = async (req: Request, res: Response) => {
     if (sessionId) {
       params.push(sessionId);
       conditions.push(`ar.session_id = $${params.length}`);
+    }
+    if (authUser?.role === "teacher") {
+      const teacherId = await resolveTeacherId(authUser);
+      params.push(teacherId);
+      conditions.push(`c.teacher_id = $${params.length}`);
     }
 
     if (conditions.length > 0) {
@@ -98,6 +124,12 @@ export const saveAttendance = async (req: Request, res: Response) => {
     const { records } = req.body; // Array of { sessionId, classroomId, studentId, status }
     if (!records || !Array.isArray(records)) {
       return sendError(res, "Records array is required", 400);
+    }
+    const classroomIds = Array.from(new Set(records.map((r: any) => r.classroomId).filter(Boolean)));
+    for (const cid of classroomIds) {
+      if (!(await canAccessClassroomAsTeacherOrAdmin(req, cid))) {
+        return sendError(res, "Forbidden: you can only record attendance for your own classrooms", 403);
+      }
     }
 
     await client.query("BEGIN");
@@ -123,6 +155,7 @@ export const saveAttendance = async (req: Request, res: Response) => {
 export const getAssignments = async (req: Request, res: Response) => {
   try {
     const { classroomId } = req.query;
+    const authUser = (req as AuthenticatedRequest).user;
     let queryText = `
       SELECT a.*, cr.title as course_title, cr.code as course_code, b.name as batch_name, t.name as teacher_name
       FROM assignments a
@@ -132,9 +165,18 @@ export const getAssignments = async (req: Request, res: Response) => {
       JOIN teachers t ON c.teacher_id = t.id
     `;
     const params: any[] = [];
+    const conditions: string[] = [];
     if (classroomId) {
-      queryText += " WHERE a.classroom_id = $1";
       params.push(classroomId);
+      conditions.push(`a.classroom_id = $${params.length}`);
+    }
+    if (authUser?.role === "teacher") {
+      const teacherId = await resolveTeacherId(authUser);
+      params.push(teacherId);
+      conditions.push(`c.teacher_id = $${params.length}`);
+    }
+    if (conditions.length > 0) {
+      queryText += " WHERE " + conditions.join(" AND ");
     }
     queryText += " ORDER BY a.due_date DESC";
 
@@ -151,6 +193,9 @@ export const createAssignment = async (req: Request, res: Response) => {
     if (!classroomId || !title || !dueDate) {
       return sendError(res, "Classroom, title, and due date are required", 400);
     }
+    if (!(await canAccessClassroomAsTeacherOrAdmin(req, classroomId))) {
+      return sendError(res, "Forbidden: you can only create assignments for your own classrooms", 403);
+    }
     const id = genId();
     const { rows } = await pool.query(`
       INSERT INTO assignments (id, classroom_id, title, description, due_date, total_marks, status, submissions)
@@ -165,6 +210,10 @@ export const createAssignment = async (req: Request, res: Response) => {
 export const updateAssignment = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    const access = await canAccessClassroomRecord(req, "assignments", id);
+    if (!access.exists) return sendError(res, "Assignment not found", 404);
+    if (!access.allowed) return sendError(res, "Forbidden: you cannot update another teacher's assignment", 403);
+
     const { title, description, dueDate, totalMarks, status, submissions } = req.body;
     const { rows } = await pool.query(`
       UPDATE assignments 
@@ -176,7 +225,6 @@ export const updateAssignment = async (req: Request, res: Response) => {
           submissions = COALESCE($6, submissions)
       WHERE id = $7 RETURNING *
     `, [title, description, dueDate, totalMarks, status, submissions, id]);
-    if (rows.length === 0) return sendError(res, "Assignment not found", 404);
     sendSuccess(res, rows[0], "Assignment updated successfully");
   } catch (err: any) {
     sendError(res, err.message);
@@ -186,6 +234,10 @@ export const updateAssignment = async (req: Request, res: Response) => {
 export const deleteAssignment = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    const access = await canAccessClassroomRecord(req, "assignments", id);
+    if (!access.exists) return sendError(res, "Assignment not found", 404);
+    if (!access.allowed) return sendError(res, "Forbidden: you cannot delete another teacher's assignment", 403);
+
     await pool.query("DELETE FROM assignments WHERE id = $1", [id]);
     sendSuccess(res, { id }, "Assignment deleted successfully");
   } catch (err: any) {
@@ -196,6 +248,9 @@ export const deleteAssignment = async (req: Request, res: Response) => {
 export const getAssignmentSubmissions = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    const access = await canAccessClassroomRecord(req, "assignments", id);
+    if (!access.exists) return sendError(res, "Assignment not found", 404);
+    if (!access.allowed) return sendError(res, "Forbidden: you cannot view submissions for another teacher's assignment", 403);
     const { rows } = await pool.query(`
       SELECT sub.*, s.name as student_name, s.roll_no as student_roll_no, s.email as student_email
       FROM assignment_submissions sub
@@ -214,6 +269,7 @@ export const getAssignmentSubmissions = async (req: Request, res: Response) => {
 export const getTests = async (req: Request, res: Response) => {
   try {
     const { classroomId } = req.query;
+    const authUser = (req as AuthenticatedRequest).user;
     let queryText = `
       SELECT tst.*, cr.title as course_title, cr.code as course_code, b.name as batch_name, t.name as teacher_name
       FROM tests tst
@@ -223,9 +279,18 @@ export const getTests = async (req: Request, res: Response) => {
       JOIN teachers t ON c.teacher_id = t.id
     `;
     const params: any[] = [];
+    const conditions: string[] = [];
     if (classroomId) {
-      queryText += " WHERE tst.classroom_id = $1";
       params.push(classroomId);
+      conditions.push(`tst.classroom_id = $${params.length}`);
+    }
+    if (authUser?.role === "teacher") {
+      const teacherId = await resolveTeacherId(authUser);
+      params.push(teacherId);
+      conditions.push(`c.teacher_id = $${params.length}`);
+    }
+    if (conditions.length > 0) {
+      queryText += " WHERE " + conditions.join(" AND ");
     }
     queryText += " ORDER BY tst.test_date DESC";
 
@@ -242,6 +307,9 @@ export const createTest = async (req: Request, res: Response) => {
     if (!classroomId || !title || !testDate) {
       return sendError(res, "Classroom, title, and test date are required", 400);
     }
+    if (!(await canAccessClassroomAsTeacherOrAdmin(req, classroomId))) {
+      return sendError(res, "Forbidden: you can only create tests for your own classrooms", 403);
+    }
     const id = genId();
     const { rows } = await pool.query(`
       INSERT INTO tests (id, classroom_id, title, description, test_date, duration, total_marks, status, submissions)
@@ -256,6 +324,10 @@ export const createTest = async (req: Request, res: Response) => {
 export const updateTest = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    const access = await canAccessClassroomRecord(req, "tests", id);
+    if (!access.exists) return sendError(res, "Test not found", 404);
+    if (!access.allowed) return sendError(res, "Forbidden: you cannot update another teacher's test", 403);
+
     const { title, description, testDate, duration, totalMarks, status, submissions } = req.body;
     const { rows } = await pool.query(`
       UPDATE tests 
@@ -268,7 +340,6 @@ export const updateTest = async (req: Request, res: Response) => {
           submissions = COALESCE($7, submissions)
       WHERE id = $8 RETURNING *
     `, [title, description, testDate, duration, totalMarks, status, submissions, id]);
-    if (rows.length === 0) return sendError(res, "Test not found", 404);
     sendSuccess(res, rows[0], "Test updated successfully");
   } catch (err: any) {
     sendError(res, err.message);
@@ -278,6 +349,10 @@ export const updateTest = async (req: Request, res: Response) => {
 export const deleteTest = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    const access = await canAccessClassroomRecord(req, "tests", id);
+    if (!access.exists) return sendError(res, "Test not found", 404);
+    if (!access.allowed) return sendError(res, "Forbidden: you cannot delete another teacher's test", 403);
+
     await pool.query("DELETE FROM tests WHERE id = $1", [id]);
     sendSuccess(res, { id }, "Test deleted successfully");
   } catch (err: any) {
@@ -289,6 +364,7 @@ export const deleteTest = async (req: Request, res: Response) => {
 export const getResults = async (req: Request, res: Response) => {
   try {
     const { classroomId } = req.query;
+    const authUser = (req as AuthenticatedRequest).user;
     let queryText = `
       SELECT gr.*, s.name as student_name, s.roll_no as student_roll_no,
              cr.title as course_title, cr.code as course_code, b.name as batch_name,
@@ -302,9 +378,18 @@ export const getResults = async (req: Request, res: Response) => {
       LEFT JOIN tests tst ON gr.test_id = tst.id
     `;
     const params: any[] = [];
+    const conditions: string[] = [];
     if (classroomId) {
-      queryText += " WHERE gr.classroom_id = $1";
       params.push(classroomId);
+      conditions.push(`gr.classroom_id = $${params.length}`);
+    }
+    if (authUser?.role === "teacher") {
+      const teacherId = await resolveTeacherId(authUser);
+      params.push(teacherId);
+      conditions.push(`c.teacher_id = $${params.length}`);
+    }
+    if (conditions.length > 0) {
+      queryText += " WHERE " + conditions.join(" AND ");
     }
     queryText += " ORDER BY s.roll_no ASC, gr.created_at DESC";
 
@@ -320,6 +405,9 @@ export const saveGradeRecord = async (req: Request, res: Response) => {
     const { classroomId, studentId, assignmentId, testId, obtainedMarks, totalMarks, remarks } = req.body;
     if (!classroomId || !studentId || obtainedMarks === undefined || totalMarks === undefined) {
       return sendError(res, "Classroom, student, obtained marks, and total marks are required", 400);
+    }
+    if (!(await canAccessClassroomAsTeacherOrAdmin(req, classroomId))) {
+      return sendError(res, "Forbidden: you can only grade students in your own classrooms", 403);
     }
     
     let record: any;
@@ -452,6 +540,12 @@ export const publishCourseEvaluation = async (req: Request, res: Response) => {
     if (!Array.isArray(evaluations) || evaluations.length === 0) {
       return sendError(res, "evaluations array is required", 400);
     }
+    if (classroomId && !(await canAccessClassroomAsTeacherOrAdmin(req, classroomId))) {
+      return sendError(res, "Forbidden: you can only publish grades for your own classrooms", 403);
+    }
+    if (!classroomId && (req as AuthenticatedRequest).user?.role === "teacher") {
+      return sendError(res, "Classroom ID is required for teacher grade publishing", 400);
+    }
 
     let resolvedCourseId = bodyCourseId;
     let resolvedSemester = bodySemester || "Semester 1";
@@ -543,18 +637,29 @@ export const publishCourseEvaluation = async (req: Request, res: Response) => {
 export const getMaterials = async (req: Request, res: Response) => {
   try {
     const { classroomId, courseId } = req.query;
+    const authUser = (req as AuthenticatedRequest).user;
     let queryText = `
       SELECT cm.*, cr.title as course_title, cr.code as course_code
       FROM course_materials cm
       LEFT JOIN courses cr ON cm.course_id = cr.id
+      LEFT JOIN classrooms c ON cm.classroom_id = c.id
     `;
     const params: any[] = [];
+    const conditions: string[] = [];
     if (classroomId) {
-      queryText += " WHERE cm.classroom_id = $1";
       params.push(classroomId);
+      conditions.push(`cm.classroom_id = $${params.length}`);
     } else if (courseId) {
-      queryText += " WHERE cm.course_id = $1";
       params.push(courseId);
+      conditions.push(`cm.course_id = $${params.length}`);
+    }
+    if (authUser?.role === "teacher") {
+      const teacherId = await resolveTeacherId(authUser);
+      params.push(teacherId);
+      conditions.push(`(c.teacher_id = $${params.length} OR EXISTS (SELECT 1 FROM classrooms tc WHERE tc.course_id = cm.course_id AND tc.teacher_id = $${params.length}))`);
+    }
+    if (conditions.length > 0) {
+      queryText += " WHERE " + conditions.join(" AND ");
     }
     queryText += " ORDER BY cm.uploaded_at DESC";
 
@@ -570,6 +675,12 @@ export const createMaterial = async (req: Request, res: Response) => {
     const { classroomId, courseId, title, description, fileName, fileType, fileData, fileSize, totalSlides, lastSlide } = req.body;
     if (!title || !fileName) {
       return sendError(res, "Title and fileName are required", 400);
+    }
+    if (classroomId && !(await canAccessClassroomAsTeacherOrAdmin(req, classroomId))) {
+      return sendError(res, "Forbidden: you can only upload materials to your own classrooms", 403);
+    }
+    if (!classroomId && (req as AuthenticatedRequest).user?.role === "teacher") {
+      return sendError(res, "Classroom ID is required for teacher material uploads", 400);
     }
     const id = req.body.id || genId();
     const totSlides = Math.max(1, Number(totalSlides) || 1);
@@ -598,6 +709,10 @@ export const createMaterial = async (req: Request, res: Response) => {
 export const deleteMaterial = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    const access = await canAccessClassroomRecord(req, "course_materials", id);
+    if (!access.exists) return sendError(res, "Material not found", 404);
+    if (!access.allowed) return sendError(res, "Forbidden: you cannot delete another teacher's material", 403);
+
     await pool.query("DELETE FROM course_materials WHERE id = $1", [id]);
     sendSuccess(res, { id }, "Material deleted successfully");
   } catch (err: any) {
@@ -644,6 +759,9 @@ export const saveSlideState = async (req: Request, res: Response) => {
   try {
     const { materialId } = req.params;
     const { lastSlide, totalSlides, classroomId, teacherId, materialTitle } = req.body;
+    if (classroomId && !(await canAccessClassroomAsTeacherOrAdmin(req, classroomId))) {
+      return sendError(res, "Forbidden: you cannot update slide state for another teacher's classroom", 403);
+    }
 
     const slideNum = Math.max(1, Number(lastSlide) || 1);
     const totalNum = Math.max(slideNum, Number(totalSlides) || 8);

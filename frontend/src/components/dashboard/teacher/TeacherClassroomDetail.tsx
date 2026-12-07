@@ -29,60 +29,6 @@ interface TeacherClassroomDetailProps {
 
 type AttendanceStatus = AttendanceRecord["status"];
 
-const getMockStudentSubmissionCode = (studentName: string, title: string) => {
-  return `/**
- * Submission Title: ${title}
- * Student: ${studentName}
- * Submitted via Classroom Portal
- */
-
-import React, { useState, useEffect } from 'react';
-
-// Custom Hook for Classroom Activity Management
-export function useClassroomAnalytics(classroomId: string) {
-  const [metrics, setMetrics] = useState<{ totalStudents: number; averageScore: number }>({
-    totalStudents: 32,
-    averageScore: 84.5,
-  });
-  const [loading, setLoading] = useState<boolean>(true);
-
-  useEffect(() => {
-    let isMounted = true;
-    async function loadMetrics() {
-      try {
-        // Fetch submission data for student ${studentName}
-        const res = await fetch(\`/api/analytics/\${classroomId}\`);
-        if (!res.ok) throw new Error("Failed to load metrics");
-        const json = await res.json();
-        if (isMounted) setMetrics(json);
-      } catch (err) {
-        console.error("Error loading analytics:", err);
-      } finally {
-        if (isMounted) setLoading(false);
-      }
-    }
-    loadMetrics();
-    return () => { isMounted = false; };
-  }, [classroomId]);
-
-  return { metrics, loading };
-}
-
-export default function StudentSubmission() {
-  const { metrics, loading } = useClassroomAnalytics("cls-9902");
-
-  if (loading) return <div className="p-4">Loading solution...</div>;
-
-  return (
-    <div className="p-6 bg-slate-900 text-slate-100 rounded-xl">
-      <h1 className="text-xl font-bold">Student Solution: ${title}</h1>
-      <p className="mt-2 text-sm text-slate-300">Total Enrolled: {metrics.totalStudents}</p>
-      <p className="text-sm text-emerald-400 font-semibold">Average Batch Score: {metrics.averageScore}%</p>
-    </div>
-  );
-}`;
-};
-
 export default function TeacherClassroomDetail({ classroomId }: TeacherClassroomDetailProps) {
   const {
     getClassroomView, isLoading,
@@ -173,6 +119,8 @@ export default function TeacherClassroomDetail({ classroomId }: TeacherClassroom
     totalMarks: number;
   } | null>(null);
   const [evaluatingDraft, setEvaluatingDraft] = useState<Record<string, { marks: string; remarks: string }>>({});
+  const [evaluatingSubmissionsMap, setEvaluatingSubmissionsMap] = useState<Record<string, any>>({});
+  const [loadingSubmissions, setLoadingSubmissions] = useState(false);
   const [gradebookDraft, setGradebookDraft] = useState<Record<string, { ct: string; assn: string; midterm: string; final: string }>>({});
   const [upsertGradeRecord, fetchGradeRecordsStore] = [useStore().upsertGradeRecord, useStore().fetchGradeRecords];
 
@@ -424,7 +372,7 @@ export default function TeacherClassroomDetail({ classroomId }: TeacherClassroom
 
   const { gradeRecords } = useStore();
 
-  const openEvaluationModal = (type: "assignment" | "test", item: { id: string; title: string; totalMarks: number }) => {
+  const openEvaluationModal = async (type: "assignment" | "test", item: { id: string; title: string; totalMarks: number }) => {
     const targetId = item.id;
     const initialDraft: Record<string, { marks: string; remarks: string }> = {};
     if (view && view.students) {
@@ -439,21 +387,37 @@ export default function TeacherClassroomDetail({ classroomId }: TeacherClassroom
       });
     }
     setEvaluatingDraft(initialDraft);
+    setEvaluatingSubmissionsMap({});
     setEvaluatingTarget({ type, id: item.id, title: item.title, totalMarks: item.totalMarks });
+    if (type === "assignment") {
+      setLoadingSubmissions(true);
+      try {
+        const subs = await api.getAssignmentSubmissions(item.id);
+        const map: Record<string, any> = {};
+        subs.forEach((sub: any) => {
+          map[sub.student_id] = sub;
+        });
+        setEvaluatingSubmissionsMap(map);
+      } catch (err) {
+        console.warn("Could not load submissions:", err);
+      } finally {
+        setLoadingSubmissions(false);
+      }
+    }
   };
 
   const openGradebookModal = () => {
     const initialGb: Record<string, { ct: string; assn: string; midterm: string; final: string }> = {};
     if (view && view.students) {
-      view.students.forEach((s, idx) => {
+      view.students.forEach((s) => {
         const studentGrades = gradeRecords.filter((g) => g.studentId === s.id);
         const latestTest = studentGrades.find((g) => g.testId);
         const latestAssn = studentGrades.find((g) => g.assignmentId);
         initialGb[s.id] = {
-          ct: latestTest ? String(latestTest.obtainedMarks) : String(Math.min(20, Math.round(15 + (idx % 5)))),
-          assn: latestAssn ? String(latestAssn.obtainedMarks) : String(Math.min(20, Math.round(16 + ((idx * 2) % 4)))),
-          midterm: String(Math.min(30, Math.round(22 + ((idx * 3) % 7)))),
-          final: String(Math.min(50, Math.round(38 + ((idx * 4) % 11)))),
+          ct: latestTest ? String(latestTest.obtainedMarks) : "",
+          assn: latestAssn ? String(latestAssn.obtainedMarks) : "",
+          midterm: "",
+          final: "",
         };
       });
     }
@@ -3288,10 +3252,16 @@ export default function TeacherClassroomDetail({ classroomId }: TeacherClassroom
         const currentStudent = students[reviewingStudentIndex] || students[0];
         const studentId = currentStudent?.id || "";
         const targetKey = `${evaluatingTarget.id}_${studentId}`;
-        const currentDraft = evaluatingDraft[studentId] || { marks: String(evaluatingTarget.totalMarks), remarks: "" };
+        const currentDraft = evaluatingDraft[studentId] || { marks: "", remarks: "" };
         const studentNotes = annotations[targetKey] || [];
-        const mockCode = getMockStudentSubmissionCode(currentStudent?.name || "Student", evaluatingTarget.title);
-        const codeLines = mockCode.split("\n");
+        const realSub = evaluatingSubmissionsMap[studentId];
+        const realAttachments: Array<{ name?: string; url?: string }> = Array.isArray(realSub?.attachment_urls)
+          ? realSub.attachment_urls
+          : [];
+        const primaryPdf = realAttachments.find((a) => a.name?.toLowerCase().endsWith(".pdf")) || realAttachments[0];
+        const resolvedSubPdf = primaryPdf?.url && !primaryPdf.url.startsWith("#") ? resolveFileUrl(primaryPdf.url) : "";
+        const submissionTextContent = String(realSub?.submission_text || "");
+        const codeLines: string[] = submissionTextContent ? submissionTextContent.split("\n") : [];
 
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-md p-2 sm:p-4 animate-in fade-in duration-200">
@@ -3405,8 +3375,7 @@ export default function TeacherClassroomDetail({ classroomId }: TeacherClassroom
                               : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/50"
                           }`}
                         >
-                          <FileCode className="w-3.5 h-3.5 text-indigo-400" /> Solution.tsx
-                          <span className="px-1.5 py-0.2 text-[9px] rounded bg-indigo-500/20 text-indigo-300">TSX</span>
+                          <FileCode className="w-3.5 h-3.5 text-indigo-400" /> Submission Text & Notes
                         </button>
                         <button
                           type="button"
@@ -3417,8 +3386,8 @@ export default function TeacherClassroomDetail({ classroomId }: TeacherClassroom
                               : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/50"
                           }`}
                         >
-                          <FileText className="w-3.5 h-3.5 text-emerald-400" /> Submission_Report.pdf
-                          <span className="px-1.5 py-0.2 text-[9px] rounded bg-emerald-500/20 text-emerald-300">PDF</span>
+                          <FileText className="w-3.5 h-3.5 text-emerald-400" />
+                          {primaryPdf?.name || "Attached Document"}
                         </button>
                         <button
                           type="button"
@@ -3429,7 +3398,7 @@ export default function TeacherClassroomDetail({ classroomId }: TeacherClassroom
                               : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/50"
                           }`}
                         >
-                          <FileText className="w-3.5 h-3.5 text-amber-400" /> Console_Logs.txt
+                          <FileText className="w-3.5 h-3.5 text-amber-400" /> Attachments ({realAttachments.length})
                         </button>
                       </div>
 
@@ -3452,40 +3421,65 @@ export default function TeacherClassroomDetail({ classroomId }: TeacherClassroom
                             <ZoomIn className="w-3.5 h-3.5" />
                           </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const blob = new Blob([mockCode], { type: 'text/plain' });
-                            const url = URL.createObjectURL(blob);
-                            const a = document.createElement('a');
-                            a.href = url;
-                            a.download = `${currentStudent?.name || 'student'}_submission.tsx`;
-                            a.click();
-                          }}
-                          className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl border border-slate-700 flex items-center gap-1.5 transition-colors"
-                        >
-                          <Download className="w-3.5 h-3.5 text-indigo-400" /> Download File
-                        </button>
+                        {resolvedSubPdf && (
+                          <a
+                            href={resolvedSubPdf}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            download={primaryPdf?.name || "submission"}
+                            className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl border border-slate-700 flex items-center gap-1.5 transition-colors"
+                          >
+                            <Download className="w-3.5 h-3.5 text-indigo-400" /> Download File
+                          </a>
+                        )}
                       </div>
                     </div>
 
                     {/* Canvas Area based on Tab */}
                     <div className="flex-1 overflow-y-auto p-4 font-mono text-xs select-text bg-slate-950">
-                      {submissionViewTab === "code" && (
+                      {loadingSubmissions ? (
+                        <div className="h-full flex items-center justify-center text-slate-400 font-sans text-xs gap-2">
+                          <Loader2 className="w-4 h-4 animate-spin" /> Loading student submissions...
+                        </div>
+                      ) : submissionViewTab === "code" && (
                         <div
                           style={{ fontSize: `${(zoomLevel / 100) * 12}px` }}
-                          className="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-inner leading-relaxed space-y-1"
+                          className="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-inner leading-relaxed space-y-1 min-h-[260px]"
                         >
                           <div className="flex items-center justify-between pb-3 mb-2 border-b border-slate-800 text-[10px] text-slate-400">
                             <span className="flex items-center gap-1.5">
-                              <Eye className="w-3.5 h-3.5 text-indigo-400" /> Click on any line number to attach an inline annotation sticky note
+                              <Eye className="w-3.5 h-3.5 text-indigo-400" />
+                              {codeLines.length > 0
+                                ? "Click on any line number to attach an inline annotation note"
+                                : evaluatingTarget.type === "test"
+                                ? "Class Test evaluation — record obtained marks and remarks on the right panel"
+                                : "Student text submission preview"}
                             </span>
                             <span className="bg-slate-800 px-2 py-0.5 rounded text-indigo-300 font-sans">
                               {studentNotes.length} Annotation(s) attached
                             </span>
                           </div>
 
-                          {codeLines.map((lineText, idx) => {
+                          {codeLines.length === 0 ? (
+                            <div className="py-12 text-center font-sans text-slate-400 text-xs space-y-1">
+                              <p className="font-semibold text-slate-300">
+                                {evaluatingTarget.type === "test"
+                                  ? "No file submission required for Class Tests."
+                                  : realSub
+                                  ? "Student submitted attached file(s) without inline text."
+                                  : "No submission recorded for this student yet."}
+                              </p>
+                              {resolvedSubPdf && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSubmissionViewTab("pdf")}
+                                  className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 text-white rounded-lg text-[11px] font-semibold"
+                                >
+                                  Open Attached Document
+                                </button>
+                              )}
+                            </div>
+                          ) : codeLines.map((lineText: string, idx: number) => {
                             const lineNo = idx + 1;
                             const isSelected = selectedLineForAnnotation === lineNo;
                             const lineNotes = studentNotes.filter((n) => n.lineNo === lineNo);
@@ -3620,76 +3614,53 @@ export default function TeacherClassroomDetail({ classroomId }: TeacherClassroom
                         </div>
                       )}
 
-                      {submissionViewTab === "pdf" && (
-                        <div className="bg-white text-slate-900 border border-slate-200 rounded-2xl p-6 shadow-xl space-y-4 font-sans text-xs min-h-[500px]">
-                          <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-                            <div>
-                              <h4 className="text-sm font-extrabold text-slate-900">
-                                PDF Document Submission Report
-                              </h4>
-                              <p className="text-[10px] text-slate-500">
-                                Student: {currentStudent?.name} • Roll: {currentStudent?.rollNo} • File: submission_doc.pdf
+                      {!loadingSubmissions && submissionViewTab === "pdf" && (
+                        <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl flex flex-col min-h-[500px] h-full font-sans">
+                          {resolvedSubPdf ? (
+                            <iframe
+                              src={`${resolvedSubPdf}#toolbar=1`}
+                              className="w-full flex-1 min-h-[480px] border-0 bg-white"
+                              title={`${currentStudent?.name} - Attached Submission`}
+                            />
+                          ) : (
+                            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-300 space-y-2">
+                              <FileText className="w-10 h-10 text-slate-500" />
+                              <p className="text-sm font-bold text-white">No Document Attached</p>
+                              <p className="text-xs text-slate-400">
+                                {realSub ? "No file URL attached to this submission." : "This student has not uploaded an assignment file yet."}
                               </p>
                             </div>
-                            <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px] border border-emerald-200">
-                              Verified PDF Document
-                            </span>
-                          </div>
-
-                          <div className="space-y-3 leading-relaxed text-slate-700">
-                            <p className="font-bold text-slate-900">1. Executive Overview & Problem Formulation</p>
-                            <p>
-                              In this assignment implementation, we designed a client-side reactive state management system and integrated backend query APIs using custom React hooks.
-                            </p>
-                            
-                            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 font-mono text-[11px] text-slate-800 space-y-1">
-                              <p className="text-indigo-700 font-bold">// Performance Benchmark Output</p>
-                              <p>Execution Time: 14ms | Memory Consumption: 4.2 MB</p>
-                              <p>Test Pass Rate: 100% (12/12 test suites executed successfully)</p>
-                            </div>
-
-                            <p className="font-bold text-slate-900 mt-2">2. Architectural Diagram & Logic Flow</p>
-                            <p>
-                              Data flowing from the REST API endpoint is cached locally inside component state and updated continuously through background polling intervals.
-                            </p>
-                          </div>
-
-                          {/* PDF Floating Sticky Note Pin Composer */}
-                          <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
-                            <div className="flex items-center gap-2 flex-1">
-                              <StickyNote className="w-4 h-4 text-amber-500" />
-                              <input
-                                type="text"
-                                placeholder="Attach PDF document sticky note..."
-                                value={inlineCommentInput}
-                                onChange={(e) => setInlineCommentInput(e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter") {
-                                    e.preventDefault();
-                                    handleAddAnnotation(targetKey);
-                                  }
-                                }}
-                                className="flex-1 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-900 focus:ring-2 focus:ring-indigo-500 bg-slate-50"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => handleAddAnnotation(targetKey)}
-                                className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl text-xs shadow-sm transition-colors"
-                              >
-                                Pin Note
-                              </button>
-                            </div>
-                          </div>
+                          )}
                         </div>
                       )}
 
-                      {submissionViewTab === "text" && (
-                        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 font-mono text-xs text-slate-300 space-y-1 leading-relaxed">
-                          <p className="text-slate-500">[00:00:01] Initializing student execution sandbox...</p>
-                          <p className="text-emerald-400">[00:00:02] Test Suite #1: Basic Inputs - PASSED</p>
-                          <p className="text-emerald-400">[00:00:02] Test Suite #2: Boundary Values - PASSED</p>
-                          <p className="text-emerald-400">[00:00:03] Test Suite #3: Async Data Fetching - PASSED</p>
-                          <p className="text-indigo-400">[00:00:04] Benchmark: Total execution completed in 4ms with 0 errors.</p>
+                      {!loadingSubmissions && submissionViewTab === "text" && (
+                        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 font-sans text-xs text-slate-200 space-y-3">
+                          <h4 className="font-bold text-white">Uploaded Submission Files</h4>
+                          {realAttachments.length === 0 ? (
+                            <p className="text-slate-400">No files attached by {currentStudent?.name}.</p>
+                          ) : (
+                            <div className="space-y-2">
+                              {realAttachments.map((att, idx) => {
+                                const url = att.url && !att.url.startsWith("#") ? resolveFileUrl(att.url) : "";
+                                return (
+                                  <div key={idx} className="flex items-center justify-between p-3 rounded-xl bg-slate-950 border border-slate-800">
+                                    <span className="truncate font-medium text-slate-200">{att.name || `Attachment ${idx + 1}`}</span>
+                                    {url && (
+                                      <a
+                                        href={url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-semibold hover:bg-indigo-500"
+                                      >
+                                        Open File
+                                      </a>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
@@ -3708,9 +3679,15 @@ export default function TeacherClassroomDetail({ classroomId }: TeacherClassroom
                           <p className="text-xs text-slate-500 font-medium">Roll: {currentStudent?.rollNo} • {currentStudent?.email || "Student"}</p>
                         </div>
                       </div>
-                      <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-extrabold flex items-center gap-1">
-                        <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Submitted
-                      </span>
+                      {realSub ? (
+                        <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-extrabold flex items-center gap-1">
+                          <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Submitted
+                        </span>
+                      ) : (
+                        <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-bold">
+                          {evaluatingTarget.type === "test" ? "Test Entry" : "Not Submitted"}
+                        </span>
+                      )}
                     </div>
 
                     {/* Interactive Rubric Evaluator */}

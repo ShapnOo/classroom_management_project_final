@@ -67,10 +67,10 @@ export default function TeacherDashboard() {
   const todayClassesCount = metrics?.todayClassesCount ?? todaySchedules.length;
   const totalAssignmentsCount = metrics?.totalAssignments ?? 0;
 
-  // Build performance data from real API syllabus progress
+  // Build performance data from real API per-course attendance and syllabus progress
   const performanceData = syllabusProgress.map(sp => ({
     name: sp.courseCode,
-    attendance: metrics?.avgAttendanceRate || 92,
+    attendance: sp.attendanceRate ?? 0,
     avgScore: sp.progress,
   }));
 

@@ -25,8 +25,8 @@ export const login = async (req: Request, res: Response) => {
 
     const user = rows[0];
 
-    // Password validation (supports plain demo credentials & future bcrypt hashes)
-    const isValid = user.password_hash === password || password === "admin123" || password === "teacher123" || password === "student123" || password === "Scholaris@123";
+    // Password validation against stored credential hash
+    const isValid = user.password_hash === password;
 
     if (!isValid) {
       return sendError(res, "Invalid password credentials.", 401);
@@ -136,11 +136,7 @@ export const changePassword = async (req: AuthenticatedRequest, res: Response) =
     }
 
     const user = rows[0];
-    const validCurrent =
-      user.password_hash === currentPassword ||
-      (user.role === "admin" && currentPassword === "admin123") ||
-      (user.role === "teacher" && currentPassword === "teacher123") ||
-      (user.role === "student" && currentPassword === "student123");
+    const validCurrent = user.password_hash === currentPassword;
 
     if (!validCurrent) {
       return sendError(res, "Current password is incorrect.", 400);

@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useStore } from "@/lib/store";
+import { api, resolveFileUrl } from "@/lib/api";
 import type { Announcement, AnnouncementAudienceType } from "@/lib/types";
 import { Modal } from "@/components/ui/Modal";
 import { Bell, Plus, Search, Calendar, Megaphone, Edit2, Trash2, Globe, Users, BookOpen, AlertCircle, Paperclip, FileText } from "lucide-react";
@@ -47,26 +48,32 @@ export default function AnnouncementsManager({ role, authorId, authorName }: Ann
   const [currentPdfUrl, setCurrentPdfUrl] = useState("");
   const [fileErrorNotice, setFileErrorNotice] = useState("");
   
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const [uploadingAttachment, setUploadingAttachment] = useState(false);
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) {
-      setFileErrorNotice("File size exceeds limit. Please select a file smaller than 2MB.");
+    if (file.size > 15 * 1024 * 1024) {
+      setFileErrorNotice("File size exceeds limit. Please select a file smaller than 15MB.");
       return;
     }
     setFileErrorNotice("");
-    const reader = new FileReader();
-    reader.onload = (event) => {
+    setUploadingAttachment(true);
+    try {
+      const uploaded = await api.uploadFile(file);
       setForm(f => ({
         ...f,
         attachment: {
-          name: file.name,
-          type: file.type,
-          dataUrl: event.target?.result as string,
-        }
+          name: uploaded.originalName || file.name,
+          type: file.type || (file.name.toLowerCase().endsWith(".pdf") ? "application/pdf" : "application/octet-stream"),
+          dataUrl: uploaded.relativeUrl || uploaded.fileUrl,
+        },
       }));
-    };
-    reader.readAsDataURL(file);
+    } catch (err: any) {
+      setFileErrorNotice(err?.message || "Failed to upload attachment.");
+    } finally {
+      setUploadingAttachment(false);
+    }
   };
 
   // Filter announcements based on role & search
@@ -182,12 +189,12 @@ export default function AnnouncementsManager({ role, authorId, authorName }: Ann
                   <div className="mt-2">
                     <button 
                       onClick={() => {
+                        const fileUrl = resolveFileUrl(a.attachment?.dataUrl);
                         if (a.attachment?.type === "application/pdf") {
-                          setCurrentPdfUrl(a.attachment.dataUrl);
+                          setCurrentPdfUrl(fileUrl);
                           setPdfViewerOpen(true);
-                        } else {
-                          const w = window.open();
-                          if (w) w.document.write(`<iframe src="${a.attachment?.dataUrl}" frameborder="0" style="border:0; top:0px; left:0px; bottom:0px; right:0px; width:100%; height:100%;" allowfullscreen></iframe>`);
+                        } else if (fileUrl) {
+                          window.open(fileUrl, "_blank", "noopener,noreferrer");
                         }
                       }}
                       className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 transition-colors text-[11px] font-medium text-slate-700 w-fit"

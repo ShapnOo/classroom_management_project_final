@@ -24,7 +24,7 @@ import {
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useStore } from "@/lib/store";
-import { api } from "@/lib/api";
+import { api, authStorage, resolveFileUrl } from "@/lib/api";
 import SlideDeckPresenterModal, { getSavedSlideState } from "./SlideDeckPresenterModal";
 
 interface TeacherMaterialsProps {
@@ -38,21 +38,9 @@ import { TableSkeleton } from "@/components/ui/Skeleton";
 export default function TeacherMaterials({ courseId }: TeacherMaterialsProps) {
   const {
     getMyClassroomViews, materials, isLoading, addMaterial, deleteMaterial,
-    fetchClassrooms, fetchCourses, fetchBatches, fetchMaterials,
+    fetchClassrooms, fetchCourses, fetchBatches, fetchMaterials, fetchTeachers,
     slideStates, fetchSlideStates
   } = useStore();
-
-  useEffect(() => {
-    fetchClassrooms();
-    fetchCourses();
-    fetchBatches();
-    fetchMaterials(courseId);
-    fetchSlideStates();
-  }, [courseId]);
-
-  if (isLoading && materials.length === 0) {
-    return <TableSkeleton rows={5} cols={4} />;
-  }
 
   const [selectedFilter, setSelectedFilter] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
@@ -67,12 +55,26 @@ export default function TeacherMaterials({ courseId }: TeacherMaterialsProps) {
   const [presenterMaterial, setPresenterMaterial] = useState<any | null>(null);
   const [isPresenterOpen, setIsPresenterOpen] = useState(false);
 
+  useEffect(() => {
+    fetchTeachers();
+    fetchClassrooms();
+    fetchCourses();
+    fetchBatches();
+    fetchMaterials(courseId);
+    fetchSlideStates();
+  }, [courseId]);
+
+  if (isLoading && materials.length === 0) {
+    return <TableSkeleton rows={5} cols={4} />;
+  }
+
   const myClassrooms = getMyClassroomViews();
   const view = courseId ? myClassrooms.find(v => v.classroom.id === courseId) : myClassrooms[0];
 
-  const courseName = view?.course.title || "Database Management Systems";
-  const batch = view?.batch.name || "Spring 2026";
-  const code = view?.course.code || "CSE-305";
+  const courseName = view?.course.title || "Assigned Course";
+  const batch = view?.batch.name || "Academic Batch";
+  const code = view?.course.code || "COURSE";
+  const activeTeacherName = authStorage.getUser()?.name || view?.teacher?.name || "Faculty Member";
 
   // Filter materials for this classroom / course
   const currentMaterials = materials.filter(m => !courseId || m.classroomId === courseId || m.courseId === view?.course.id);
@@ -81,9 +83,11 @@ export default function TeacherMaterials({ courseId }: TeacherMaterialsProps) {
     id: m.id,
     name: m.title || m.fileName,
     type: m.fileType || "PDF",
-    classNo: m.description ? m.description.slice(0, 12) : "Class Resource",
+    classNo: m.description ? m.description.slice(0, 18) : "Class Resource",
     date: m.uploadedAt ? new Date(m.uploadedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "Recent",
-    size: m.fileSize || "1.5 MB",
+    size: m.fileSize || "—",
+    fileName: m.fileName || "",
+    fileUrl: resolveFileUrl(m.fileData || (m.fileName && m.fileName.includes("/") ? m.fileName : "")),
     lastSlide: m.lastSlide || 1,
     totalSlides: m.totalSlides || 1,
   }));
@@ -114,7 +118,14 @@ export default function TeacherMaterials({ courseId }: TeacherMaterialsProps) {
     e.preventDefault();
     e.stopPropagation();
     setDragActive(false);
-    // handle files here
+    const file = e.dataTransfer?.files?.[0] || null;
+    if (file) {
+      setSelectedFile(file);
+      if (!newTitle.trim()) setNewTitle(file.name.replace(/\.[^/.]+$/, ""));
+      const ext = file.name.split(".").pop()?.toLowerCase();
+      if (ext === "ppt" || ext === "pptx") setNewFileType("Slides");
+      else if (ext === "pdf") setNewFileType("PDF");
+    }
   };
 
   const filteredMaterials = formattedMaterials
@@ -284,6 +295,8 @@ export default function TeacherMaterials({ courseId }: TeacherMaterialsProps) {
                                 id: mat.id,
                                 title: mat.name,
                                 fileType: mat.type,
+                                fileName: mat.fileName,
+                                fileUrl: mat.fileUrl,
                                 date: mat.date,
                                 lastSlide,
                                 totalSlides,
@@ -299,6 +312,18 @@ export default function TeacherMaterials({ courseId }: TeacherMaterialsProps) {
                             <Presentation className="w-3.5 h-3.5" />
                             <span>{isResumable ? `Resume (${lastSlide})` : "Present"}</span>
                           </button>
+                          {mat.fileUrl && (
+                            <a
+                              href={mat.fileUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              download={mat.fileName || mat.name}
+                              className="p-1.5 text-slate-500 hover:text-brand-dark hover:bg-slate-100 rounded-lg transition-colors"
+                              title="Download Material"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                            </a>
+                          )}
                           <button
                             onClick={() => deleteMaterial(mat.id)}
                             className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
@@ -381,6 +406,8 @@ export default function TeacherMaterials({ courseId }: TeacherMaterialsProps) {
                           id: mat.id,
                           title: mat.name,
                           fileType: mat.type,
+                          fileName: mat.fileName,
+                          fileUrl: mat.fileUrl,
                           date: mat.date,
                           lastSlide,
                           totalSlides,
@@ -509,24 +536,22 @@ export default function TeacherMaterials({ courseId }: TeacherMaterialsProps) {
                 Cancel
               </button>
               <button 
-                disabled={uploadingFile || !newTitle.trim()}
+                disabled={uploadingFile || !newTitle.trim() || !selectedFile}
                 onClick={async () => {
-                  if (!newTitle.trim()) return;
+                  if (!newTitle.trim() || !selectedFile) return;
                   setUploadingFile(true);
                   try {
-                    let uploadedFileName = `${newTitle.replace(/\s+/g, "_")}.${newFileType === "PDF" ? "pdf" : newFileType === "Slides" ? "pptx" : "docx"}`;
-                    let uploadedFileSize = "2.4 MB";
-                    if (selectedFile) {
-                      const upRes = await api.uploadFile(selectedFile);
-                      uploadedFileName = upRes.fileName || selectedFile.name;
-                      uploadedFileSize = upRes.fileSize || `${Math.max(1, Math.round(selectedFile.size / 1024))} KB`;
-                    }
+                    const upRes = await api.uploadFile(selectedFile);
+                    const uploadedFileName = upRes.fileName || selectedFile.name;
+                    const uploadedFileSize = upRes.fileSize || `${Math.max(1, Math.round(selectedFile.size / 1024))} KB`;
+                    const uploadedFileUrl = upRes.relativeUrl || upRes.fileUrl || "";
                     await addMaterial({
                       classroomId: courseId || view?.classroom.id,
                       courseId: view?.course.id,
                       title: newTitle,
                       description: newDesc || "Course Resource",
                       fileName: uploadedFileName,
+                      fileData: uploadedFileUrl,
                       fileType: newFileType,
                       fileSize: uploadedFileSize,
                     });
@@ -562,7 +587,7 @@ export default function TeacherMaterials({ courseId }: TeacherMaterialsProps) {
           courseTitle={courseName}
           courseCode={code}
           batchName={batch}
-          teacherName="Course Faculty"
+          teacherName={activeTeacherName}
         />
       )}
 
