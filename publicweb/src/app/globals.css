@@ -3,13 +3,13 @@
 @theme {
   --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
 
-  --color-primary-50: #eff6ff;
-  --color-primary-100: #dbeafe;
-  --color-primary-500: #3b82f6;
-  --color-primary-600: #2563eb;
-  --color-primary-700: #1d4ed8;
-  --color-primary-900: #1e3a8a;
-  
+  --color-primary-50: #ecfdf5;
+  --color-primary-100: #d1fae5;
+  --color-primary-500: #10b981;
+  --color-primary-600: #059669;
+  --color-primary-700: #047857;
+  --color-primary-900: #064e3b;
+
   --color-brand-dark: #0f172a;
 }
 
@@ -23,14 +23,66 @@ body {
   color: var(--foreground);
 }
 
+/* Native Scroll-Driven Progress Indicator */
+.scroll-progress-bar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    @keyframes grow-scroll-progress {
+      from {
+        transform: scaleX(0);
+      }
+      to {
+        transform: scaleX(1);
+      }
+    }
+
+    .scroll-progress-bar {
+      display: block;
+      position: fixed;
+      inset-block-start: 0;
+      inset-inline: 0;
+      height: 3px;
+      background: linear-gradient(90deg, #047857, #059669, #d97706);
+      transform-origin: 0 50%;
+      animation: grow-scroll-progress auto linear;
+      animation-timeline: scroll();
+      z-index: 60;
+      pointer-events: none;
+    }
+  }
+
+  /* Native View-Timeline 3D Perspective Card Reveal */
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    @keyframes reveal-3d-depth {
+      entry 0% {
+        opacity: 0.25;
+        transform: perspective(1200px) rotateX(9deg) translateY(34px) scale(0.96);
+      }
+      entry 100% {
+        opacity: 1;
+        transform: perspective(1200px) rotateX(0deg) translateY(0px) scale(1);
+      }
+    }
+
+    .reveal-3d-on-scroll {
+      animation: reveal-3d-depth auto linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 65%;
+    }
+  }
+}
+
 /* Custom Sleek Scrollbar */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
 }
 
 ::-webkit-scrollbar-track {
-  background: transparent;
+  background: #f1f5f9;
 }
 
 ::-webkit-scrollbar-thumb {

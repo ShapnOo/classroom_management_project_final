@@ -510,7 +510,62 @@ async function main() {
     assert(r27Upd.data.designation === "Professor", "Teacher update failed");
     record("TC-27", "Update / Edit", "Update Teacher Designation (Associate -> Professor)", r27Upd.ms, `New designation: ${r27Upd.data.designation}`);
 
-    // ── SUITE N: CLEANUP & DELETE VERIFICATION ───────────────────────────────
+    // ── SUITE N: NEW STUDENT PORTAL ENDPOINTS & AUTH PASSWORD CHANGE ─────────
+    const r30Get = await apiReq("/student/profile", { token: studentToken });
+    const r30Put = await apiReq("/student/profile", {
+      method: "PUT",
+      token: studentToken,
+      body: { phone: "+8801700999888", address: "Hall 4, JU Campus" },
+    });
+    assert(
+      r30Get.data.id === created.studentId &&
+      Array.isArray(r30Get.data.documents) &&
+      r30Get.data.documents.length === 6 &&
+      r30Put.data.phone === "+8801700999888",
+      "Student profile get/update mismatch"
+    );
+    record("TC-30", "Student Profile", "Fetch Digital ID + 6 Documents & Update Contact Info", r30Get.ms + r30Put.ms, `Docs=${r30Get.data.documents.length}, Phone updated`);
+
+    const r31Pwd = await apiReq("/auth/change-password", {
+      method: "POST",
+      token: studentToken,
+      body: { currentPassword: "tanvir2026", newPassword: "tanvir2026new" },
+    });
+    const r31ReLogin = await apiReq("/auth/login", {
+      method: "POST",
+      body: { email: "su26q1@edu", password: "tanvir2026new" },
+    });
+    assert(r31Pwd.data.updated === true && Boolean(r31ReLogin.data.token), "Change password re-login failed");
+    studentToken = r31ReLogin.data.token;
+    record("TC-31", "Auth Password", "Change Student Password & Re-Authenticate", r31Pwd.ms + r31ReLogin.ms, `Password rotated & verified`);
+
+    const r32Ann = await apiReq("/student/announcements", { token: studentToken });
+    assert(Array.isArray(r32Ann.data) && r32Ann.data.some((a) => a.id === created.announcementId), "Student announcements missing notice");
+    record("TC-32", "Student Notices", "Fetch Student Announcements & Verify QA Notice", r32Ann.ms, `Notices=${r32Ann.data.length}`);
+
+    const r33ClsDetail = await apiReq(`/student/classrooms/${created.classroomId}`, { token: studentToken });
+    assert(
+      r33ClsDetail.data.classroom.id === created.classroomId &&
+      r33ClsDetail.data.sessions.length === 1 &&
+      r33ClsDetail.data.syllabusTopics.length === 1 &&
+      r33ClsDetail.data.materials.length === 1 &&
+      r33ClsDetail.data.assignments.length === 1 &&
+      r33ClsDetail.data.tests.length === 1,
+      "Student classroom detail payload incomplete"
+    );
+    record("TC-33", "Classroom Detail", "Fetch Classroom Timeline, Syllabus, Materials, Assn & Tests", r33ClsDetail.ms, `Sessions=1, Syllabus=1, Mats=1`);
+
+    const r34Courses = await apiReq("/student/courses", { token: studentToken });
+    const r34Resched = await apiReq("/student/reschedules", { token: studentToken });
+    assert(
+      Array.isArray(r34Courses.data) &&
+      r34Courses.data.some((c) => c.id === created.courseId) &&
+      Array.isArray(r34Resched.data),
+      "Student courses roadmap or reschedules endpoint failed"
+    );
+    record("TC-34", "Curriculum Roadmap", "Fetch Program Courses Roadmap (Sem 1-8) & Reschedules", r34Courses.ms + r34Resched.ms, `Courses=${r34Courses.data.length}, Reschedules=${r34Resched.data.length}`);
+
+    // ── SUITE O: CLEANUP & DELETE VERIFICATION ───────────────────────────────
     const r28Start = performance.now();
     await apiReq(`/admin/announcements/${created.announcementId}`, { method: "DELETE", token: adminToken });
     await apiReq(`/teacher/materials/${created.materialId}`, { method: "DELETE", token: teacherToken });

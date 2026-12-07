@@ -1008,3 +1008,44 @@ export const getStudentCoursesRoadmap = async (req: Request, res: Response) => {
     sendError(res, err.message);
   }
 };
+
+/**
+ * Get approved class reschedules / slot swaps for the authenticated student's batch
+ */
+export const getStudentReschedules = async (req: Request, res: Response) => {
+  try {
+    const student = await resolveStudentContext(req);
+    if (!student) return sendError(res, "Student not found", 404);
+
+    const { rows } = await pool.query(
+      `SELECT r.*, cr.code as course_code, cr.title as course_title, b.code as batch_code
+       FROM class_reschedules r
+       JOIN classrooms c ON r.classroom_id = c.id
+       JOIN courses cr ON c.course_id = cr.id
+       LEFT JOIN batches b ON c.batch_id = b.id
+       WHERE c.batch_id = $1 AND LOWER(r.status) = 'approved'
+       ORDER BY r.new_date DESC NULLS LAST, r.created_at DESC`,
+      [student.batch_id]
+    );
+
+    const formatted = rows.map((r) => ({
+      id: r.id,
+      classroomId: r.classroom_id,
+      courseCode: r.course_code,
+      courseTitle: r.course_title,
+      batchName: r.batch_code,
+      originalDate: r.original_date ? r.original_date.toISOString().split("T")[0] : "",
+      originalTime: r.original_time,
+      newDate: r.new_date ? r.new_date.toISOString().split("T")[0] : "",
+      newStartTime: r.new_start_time,
+      newEndTime: r.new_end_time,
+      newRoom: r.new_room,
+      reason: r.reason,
+      status: r.status,
+    }));
+
+    sendSuccess(res, formatted, "Student approved reschedules retrieved successfully");
+  } catch (err: any) {
+    sendError(res, err.message);
+  }
+};

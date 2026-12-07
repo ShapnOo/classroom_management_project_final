@@ -15,6 +15,7 @@ import {
   getStudentProfile,
   updateStudentProfile,
   getStudentAnnouncements,
+  getStudentReschedules,
 } from "../../controllers/student/student.controller.js";
 
 const router = Router();
@@ -36,5 +37,6 @@ router.get("/results", getStudentResults);
 router.get("/profile", getStudentProfile);
 router.put("/profile", updateStudentProfile);
 router.get("/announcements", getStudentAnnouncements);
+router.get("/reschedules", getStudentReschedules);
 
 export default router;

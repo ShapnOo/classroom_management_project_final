@@ -72,7 +72,7 @@ export default function Sidebar() {
   };
 
   return (
-    <aside className="w-64 bg-white border-r border-slate-200 h-screen max-h-screen flex flex-col shrink-0 select-none">
+    <aside className="w-64 bg-white border-r border-slate-200 h-screen max-h-screen flex flex-col shrink-0 select-none print:hidden">
       {/* ── Brand / Header ── */}
       <div className="py-5 px-5 border-b border-slate-200 shrink-0 bg-slate-50/70">
         <div className="flex items-center gap-3">

@@ -73,6 +73,7 @@ interface SlideDeckPresenterModalProps {
   teacherName?: string;
   classroomId?: string;
   initialSlide?: number;
+  readOnly?: boolean;
 }
 
 export interface SlideData {
@@ -130,7 +131,8 @@ export const saveSlideState = (
   slideNumber: number,
   totalSlides: number,
   materialTitle: string,
-  classroomId?: string
+  classroomId?: string,
+  syncRemote: boolean = true
 ) => {
   if (typeof window === "undefined") return;
   try {
@@ -144,6 +146,8 @@ export const saveSlideState = (
       })
     );
   } catch {}
+
+  if (!syncRemote) return;
 
   // Also background-sync to PostgreSQL Database
   api
@@ -166,6 +170,7 @@ export default function SlideDeckPresenterModal({
   teacherName = "Prof. Dr. Shamim Al Mamun",
   classroomId,
   initialSlide,
+  readOnly = false,
 }: SlideDeckPresenterModalProps) {
   const [currentSlide, setCurrentSlide] = useState<number>(initialSlide || 1);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
@@ -837,10 +842,12 @@ export default function SlideDeckPresenterModal({
     };
   }, [isOpen, material?.id, totalSlides, initialSlide]);
 
-  // Persist Current Slide on every change to both LocalStorage & PostgreSQL Database
+  // Persist Current Slide on every change to LocalStorage & (for teachers) PostgreSQL Database
   useEffect(() => {
     if (!isOpen || !material?.id || !isInitialLoadedRef.current) return;
-    saveSlideState(material.id, currentSlide, totalSlides, material.title, classroomId);
+    saveSlideState(material.id, currentSlide, totalSlides, material.title, classroomId, !readOnly);
+
+    if (readOnly) return;
 
     const timer = setTimeout(() => {
       api
@@ -856,7 +863,7 @@ export default function SlideDeckPresenterModal({
     }, 300);
 
     return () => clearTimeout(timer);
-  }, [isOpen, material?.id, currentSlide, totalSlides, material?.title, classroomId]);
+  }, [isOpen, material?.id, currentSlide, totalSlides, material?.title, classroomId, readOnly]);
 
   // Lecture Stopwatch Timer
   useEffect(() => {
@@ -1003,15 +1010,17 @@ export default function SlideDeckPresenterModal({
           <div className="flex items-center gap-3 min-w-0">
             <button
               onClick={() => {
-                saveSlideState(material.id, currentSlide, totalSlides, material.title, classroomId);
-                api
-                  .saveSlideState(material.id, {
-                    lastSlide: currentSlide,
-                    totalSlides,
-                    materialTitle: material.title,
-                    classroomId,
-                  })
-                  .catch(() => {});
+                saveSlideState(material.id, currentSlide, totalSlides, material.title, classroomId, !readOnly);
+                if (!readOnly) {
+                  api
+                    .saveSlideState(material.id, {
+                      lastSlide: currentSlide,
+                      totalSlides,
+                      materialTitle: material.title,
+                      classroomId,
+                    })
+                    .catch(() => {});
+                }
                 onClose();
               }}
               className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 flex items-center justify-center transition-colors border border-slate-200 shrink-0 cursor-pointer"
@@ -1021,9 +1030,16 @@ export default function SlideDeckPresenterModal({
             </button>
 
             <div className="min-w-0">
-              <span className="text-xs text-slate-500 font-medium truncate block">
-                {courseCode} • {courseTitle}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-slate-500 font-medium truncate block">
+                  {courseCode} • {courseTitle}
+                </span>
+                {readOnly && (
+                  <span className="shrink-0 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                    Student Study Mode
+                  </span>
+                )}
+              </div>
               <h2 className="text-xs sm:text-sm font-semibold text-slate-900 truncate">
                 {material.title}
               </h2>
@@ -1234,7 +1250,7 @@ export default function SlideDeckPresenterModal({
               initialPage={currentSlide}
               onPageChange={(p, total) => {
                 setCurrentSlide(p);
-                saveSlideState(material.id, p, total, material.title, classroomId);
+                saveSlideState(material.id, p, total, material.title, classroomId, !readOnly);
               }}
               isFullscreen={isFullscreen}
               onToggleFullscreen={toggleFullscreen}
@@ -1908,61 +1924,70 @@ export default function SlideDeckPresenterModal({
                     </div>
                   )}
 
-                  {/* 30-Second Student Pulse Live Simulator */}
-                  <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 shadow-xs">
-                    <div className="flex items-center justify-between">
-                      <h5 className="text-xs font-bold text-slate-900">
-                        30-Second Classroom Pulse Check
-                      </h5>
+                  {/* 30-Second Student Pulse Live Simulator (Teacher Only) */}
+                  {!readOnly ? (
+                    <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 shadow-xs">
+                      <div className="flex items-center justify-between">
+                        <h5 className="text-xs font-bold text-slate-900">
+                          30-Second Classroom Pulse Check
+                        </h5>
 
-                      {aiPollActive && (
-                        <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 font-mono text-xs font-semibold text-slate-700">
-                          <Clock className="w-3 h-3 text-slate-500" />
-                          <span>00:{aiPollTimeLeft.toString().padStart(2, "0")}</span>
-                        </div>
-                      )}
-                    </div>
-
-                    <p className="text-xs text-slate-500 leading-relaxed">
-                      Evaluate student comprehension in real time before advancing to the next concept.
-                    </p>
-
-                    <div className="flex items-center gap-3 pt-1">
-                      {!aiPollActive ? (
-                        <button
-                          onClick={() => setAiPollActive(true)}
-                          className="flex-1 py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
-                        >
-                          <Play className="w-3.5 h-3.5" />
-                          <span>{aiPollVotes.total > 0 ? "Restart Pulse Poll (30s)" : "Launch Pulse Poll (30s)"}</span>
-                        </button>
-                      ) : (
-                        <div className="flex-1 py-2 px-3 rounded-lg bg-slate-100 border border-slate-200 text-slate-800 font-mono text-xs font-medium flex items-center justify-between">
-                          <span>Collecting Responses...</span>
-                          <span className="text-indigo-600 font-bold">{aiPollVotes.total} / 42 Recorded</span>
-                        </div>
-                      )}
-
-                      {/* Publish to Classroom Assessments Button */}
-                      <button
-                        onClick={handlePublishQuizToClassroom}
-                        className="py-2 px-3 rounded-lg bg-white hover:bg-slate-50 text-slate-700 font-medium text-xs flex items-center gap-1.5 transition-colors border border-slate-300 cursor-pointer shadow-xs"
-                        title="Publish as Official Assessment in PostgreSQL Database"
-                      >
-                        {isQuizPublished ? (
-                          <>
-                            <Check className="w-3.5 h-3.5 text-emerald-600" />
-                            <span className="text-emerald-700 font-semibold">Saved!</span>
-                          </>
-                        ) : (
-                          <>
-                            <Send className="w-3.5 h-3.5 text-slate-500" />
-                            <span>Save to Tests</span>
-                          </>
+                        {aiPollActive && (
+                          <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 font-mono text-xs font-semibold text-slate-700">
+                            <Clock className="w-3 h-3 text-slate-500" />
+                            <span>00:{aiPollTimeLeft.toString().padStart(2, "0")}</span>
+                          </div>
                         )}
-                      </button>
+                      </div>
+
+                      <p className="text-xs text-slate-500 leading-relaxed">
+                        Evaluate student comprehension in real time before advancing to the next concept.
+                      </p>
+
+                      <div className="flex items-center gap-3 pt-1">
+                        {!aiPollActive ? (
+                          <button
+                            onClick={() => setAiPollActive(true)}
+                            className="flex-1 py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
+                          >
+                            <Play className="w-3.5 h-3.5" />
+                            <span>{aiPollVotes.total > 0 ? "Restart Pulse Poll (30s)" : "Launch Pulse Poll (30s)"}</span>
+                          </button>
+                        ) : (
+                          <div className="flex-1 py-2 px-3 rounded-lg bg-slate-100 border border-slate-200 text-slate-800 font-mono text-xs font-medium flex items-center justify-between">
+                            <span>Collecting Responses...</span>
+                            <span className="text-indigo-600 font-bold">{aiPollVotes.total} / 42 Recorded</span>
+                          </div>
+                        )}
+
+                        {/* Publish to Classroom Assessments Button */}
+                        <button
+                          onClick={handlePublishQuizToClassroom}
+                          className="py-2 px-3 rounded-lg bg-white hover:bg-slate-50 text-slate-700 font-medium text-xs flex items-center gap-1.5 transition-colors border border-slate-300 cursor-pointer shadow-xs"
+                          title="Publish as Official Assessment in PostgreSQL Database"
+                        >
+                          {isQuizPublished ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 text-emerald-600" />
+                              <span className="text-emerald-700 font-semibold">Saved!</span>
+                            </>
+                          ) : (
+                            <>
+                              <Send className="w-3.5 h-3.5 text-slate-500" />
+                              <span>Save to Tests</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
                     </div>
-                  </div>
+                  ) : (
+                    <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3.5 text-xs text-emerald-800">
+                      <p className="font-bold">Self-Study Practice Mode</p>
+                      <p className="text-[11px] text-emerald-700 mt-0.5">
+                        Review slides and test your understanding at your own pace. Classroom live polling is disabled in student view.
+                      </p>
+                    </div>
+                  )}
                 </>
               ) : (
                 /* Pedagogical Insights Tab */

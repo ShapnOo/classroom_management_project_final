@@ -20,6 +20,7 @@ import type { SyllabusTopic, Assignment, Test, Announcement, AttendanceRecord } 
 import ModalDialog from "@/components/ui/ModalDialog";
 import { ClassroomDetailSkeleton } from "@/components/ui/Skeleton";
 import SlideDeckPresenterModal, { getSavedSlideState } from "./SlideDeckPresenterModal";
+import LiveClassroomWorkspace, { LiveMaterialItem } from "./LiveClassroomWorkspace";
 import { parsePptx } from "@/lib/pptxParser";
 
 interface TeacherClassroomDetailProps {
@@ -151,6 +152,7 @@ export default function TeacherClassroomDetail({ classroomId }: TeacherClassroom
   const [attendanceSearch, setAttendanceSearch] = useState("");
   const [syllabusFilter, setSyllabusFilter] = useState<"all" | "done" | "current" | "pending">("all");
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
+  const [showSampleDecks, setShowSampleDecks] = useState(false);
 
   // Modals state
   const [showAttendanceModal, setShowAttendanceModal] = useState(false);
@@ -620,42 +622,51 @@ export default function TeacherClassroomDetail({ classroomId }: TeacherClassroom
     setAttendanceMap(next);
   };
 
-  const availableMaterials: any[] = [
+  const classroomRepoMaterials: LiveMaterialItem[] = (
+    storeMaterials.length > 0 ? storeMaterials : (materials || [])
+  ).map((m: any) => ({
+    id: m.id,
+    title: m.title || m.fileName || "Lecture Material",
+    fileName: m.fileName || m.file_name || m.title || "material",
+    type: m.type || m.fileType || m.file_type || "Slides",
+    totalSlides: Number(m.totalSlides || m.deck_total_slides) || 15,
+    fileUrl: m.fileUrl || m.file_url,
+    fileData: m.fileData,
+    parsedSlides: m.parsedSlides,
+  }));
+
+  const availableMaterials: LiveMaterialItem[] = [
+    ...classroomRepoMaterials,
     { id: "mat_pres1", title: "Presentation1.pptx", fileName: "Presentation1.pptx", type: "Slides", totalSlides: 20 },
     { id: "mat_incep2", title: "Inception_v2 copy.pptx", fileName: "Inception_v2 copy.pptx", type: "Slides", totalSlides: 24 },
     { id: "mat_uml", title: "UML Diagram - Library System.pdf", fileName: "UML Diagram - Library System.pdf", type: "PDF", totalSlides: 12 },
-    ...(storeMaterials.length > 0 ? storeMaterials : (materials || [])).map((m: any) => ({
-      id: m.id,
-      title: m.title,
-      fileName: m.fileName || m.title,
-      type: m.type || m.fileType || "Slides",
-      totalSlides: m.totalSlides || 15,
-      fileUrl: m.fileUrl,
-      fileData: m.fileData,
-      parsedSlides: m.parsedSlides,
-    })),
   ];
 
-  const handleOpenSlidePresenter = (topic?: SyllabusTopic) => {
+  const handleOpenSlidePresenter = (topic?: SyllabusTopic, overrideMaterial?: LiveMaterialItem) => {
     const targetTopic = topic || currentTopic;
-    const targetFileName = targetTopic?.materialFileName || "Presentation1.pptx";
-    const matched = availableMaterials.find(
-      (m) => (m.fileName && m.fileName.toLowerCase() === targetFileName.toLowerCase()) ||
-             (targetTopic?.materialId && m.id === targetTopic.materialId)
-    ) || availableMaterials[0];
+    const matched =
+      overrideMaterial ||
+      availableMaterials.find(
+        (m) =>
+          (targetTopic?.materialId && m.id === targetTopic.materialId) ||
+          (targetTopic?.materialFileName &&
+            m.fileName &&
+            m.fileName.toLowerCase() === targetTopic.materialFileName.toLowerCase())
+      ) ||
+      availableMaterials[0];
 
+    const targetFileName = matched?.fileName || targetTopic?.materialFileName || "Presentation1.pptx";
     const currentSlide = targetTopic?.completedSlides ? targetTopic.completedSlides + 1 : 1;
     const isMatchedPdf =
-      matched.type === "PDF" ||
+      matched.type?.toUpperCase() === "PDF" ||
       targetFileName.toLowerCase().endsWith(".pdf") ||
-      (matched.fileName && matched.fileName.toLowerCase().endsWith(".pdf")) ||
       Boolean(targetTopic?.topic && targetTopic.topic.toLowerCase().includes("uml"));
 
     const resolvedFileUrl = matched.fileUrl || matched.fileData;
 
     setPresenterMaterial({
       id: matched.id || targetTopic?.id || "deck_1",
-      title: targetTopic?.materialTitle || matched.title || targetTopic?.topic || "Lecture Presentation",
+      title: matched.title || targetTopic?.materialTitle || targetTopic?.topic || "Lecture Presentation",
       fileName: targetFileName,
       fileType: isMatchedPdf ? "PDF" : (matched.type || "Slides"),
       fileUrl: resolvedFileUrl,
@@ -688,18 +699,6 @@ export default function TeacherClassroomDetail({ classroomId }: TeacherClassroom
 
   const activeSlideNum = currentTopic ? Math.min((currentTopic.completedSlides || 0) + 1, currentTopic.totalSlides || 20) : 1;
   const totalSlidesCount = currentTopic?.totalSlides || 20;
-  const currentFileNameLower = (currentTopic?.materialFileName || "").toLowerCase();
-  const currentTopicLower = (currentTopic?.topic || "").toLowerCase();
-  const isPdfTopic =
-    currentFileNameLower.endsWith(".pdf") ||
-    currentTopicLower.includes("uml") ||
-    currentTopicLower.includes(".pdf");
-  const isInception = !isPdfTopic && (currentFileNameLower.includes("inception") || currentTopicLower.includes("inception") || currentTopicLower.includes("wenp"));
-  const isPresentation1 = !isInception && !isPdfTopic && (currentFileNameLower.includes("presentation1") || (!currentTopic?.materialFileName && true));
-  const currentMatchedMaterial = availableMaterials.find(
-    (m) => (m.fileName && m.fileName.toLowerCase() === currentFileNameLower) ||
-           (currentTopic?.materialId && m.id === currentTopic.materialId)
-  );
 
   // Submit Quick Attendance
   const handleSaveAttendance = (e: React.FormEvent) => {
@@ -1352,101 +1351,156 @@ export default function TeacherClassroomDetail({ classroomId }: TeacherClassroom
       )}
 
       {/* ── Header Breadcrumb & Classroom Overview Bar ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200/80">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2 text-xs text-slate-500">
-            <Link
-              href="/dashboard/teacher/classrooms"
-              className="hover:text-slate-900 transition-colors flex items-center gap-1.5 font-medium"
-            >
-              <ArrowLeft className="w-4 h-4" /> Classrooms
-            </Link>
-            <span className="text-slate-300">/</span>
-            <span className="text-slate-600 font-medium">{batch.name}</span>
-            <span className="text-slate-300">/</span>
+      {/* ── Unified Classroom Header & Module Tabs Card ── */}
+      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
+        <div className="px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1 min-w-0">
+            <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+              <Link
+                href="/dashboard/teacher/classrooms"
+                className="hover:text-slate-900 transition-colors inline-flex items-center gap-1 font-medium"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" /> Classrooms
+              </Link>
+              <span className="text-slate-300">/</span>
+              <span className="text-slate-600 font-medium truncate">{batch.name}</span>
+              <span className="text-slate-300">/</span>
+              <button
+                type="button"
+                onClick={() => setActiveTab(null)}
+                className={`font-bold transition-colors ${activeTab ? "text-slate-600 hover:text-slate-900 cursor-pointer" : "text-slate-900 cursor-default"}`}
+              >
+                {course.code}
+              </button>
+              {activeTab && (
+                <>
+                  <span className="text-slate-300">/</span>
+                  <span className="font-bold text-indigo-700">
+                    {activeTab === "live" ? "Live Class" : activeTab === "outline" ? "Outline & Slides" : activeTab === "attendance" ? "Attendance" : activeTab === "assignments" ? "Assignments" : "Class Tests"}
+                  </span>
+                </>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight">
+                {course.title}
+              </h1>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold capitalize ${
+                  cls.status === "ongoing"
+                    ? "bg-emerald-50 text-emerald-700 border border-emerald-200/70"
+                    : cls.status === "upcoming"
+                    ? "bg-blue-50 text-blue-700 border border-blue-200/70"
+                    : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                ● {cls.status}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+              <span className="inline-flex items-center gap-1 font-medium text-slate-700">
+                <MapPin className="w-3 h-3 text-slate-400" /> {cls.room || "Room TBA"}
+              </span>
+              <span className="text-slate-300">•</span>
+              <span className="inline-flex items-center gap-1">
+                <Clock className="w-3 h-3 text-slate-400" />
+                {schedules.length > 0
+                  ? `${[...new Set(schedules.map((s) => s.day.slice(0, 3)))].join(", ")} ${schedules[0].startTime}–${schedules[0].endTime}`
+                  : "Schedule TBA"}
+              </span>
+              <span className="text-slate-300">•</span>
+              <span className="inline-flex items-center gap-1">
+                <CalendarDays className="w-3 h-3 text-slate-400" />
+                {new Date(cls.startDate).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} – {new Date(cls.endDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {activeTab !== "live" && (
+              <button
+                type="button"
+                onClick={() => setActiveTab("live")}
+                className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold transition-colors inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
+              >
+                <Presentation className="w-3.5 h-3.5" /> Enter Live Class
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => setActiveTab(null)}
-              className={`font-bold transition-colors ${activeTab ? "text-slate-600 hover:text-slate-900 hover:underline cursor-pointer" : "text-slate-900 cursor-default"}`}
+              onClick={() => setShowAnnouncementModal(true)}
+              className="px-3 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition-colors inline-flex items-center gap-1.5 cursor-pointer"
             >
-              {course.code}
+              <Megaphone className="w-3.5 h-3.5 text-amber-500" /> Notice
             </button>
-            {activeTab && (
-              <>
-                <span className="text-slate-300">/</span>
-                <span className="font-extrabold text-brand-dark">
-                  {activeTab === "live" ? "Live Class" : activeTab === "outline" ? "Course Outline & Slides" : activeTab === "attendance" ? "Attendance & Sessions" : activeTab === "assignments" ? "Assignments" : "Class Tests (CT)"}
-                </span>
-              </>
+            <button
+              type="button"
+              onClick={() => setShowEvaluationPolicyModal(true)}
+              className="px-3 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Sliders className="w-3.5 h-3.5 text-slate-500" /> Policy
+            </button>
+            {cls.status === "completed" ? (
+              <button
+                type="button"
+                onClick={() => setShowArchiveModal(true)}
+                className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <FolderOpen className="w-3.5 h-3.5 text-slate-500" /> Archive
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowAttendanceModal(true)}
+                className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-colors shadow-xs inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <ClipboardCheck className="w-3.5 h-3.5" /> Take Attendance
+              </button>
             )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-xl md:text-2xl font-extrabold text-slate-900 tracking-tight">
-              {course.title}
-            </h1>
-            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold capitalize ${
-              cls.status === "ongoing"
-                ? "bg-emerald-50 text-emerald-700 border border-emerald-200/60"
-                : cls.status === "upcoming"
-                ? "bg-blue-50 text-blue-700 border border-blue-200/60"
-                : "bg-slate-100 text-slate-600"
-            }`}>
-              ● {cls.status}
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 pt-0.5">
-            <span className="flex items-center gap-1.5 font-medium text-slate-700">
-              <MapPin className="w-3.5 h-3.5 text-slate-400" /> {cls.room || "Room TBA"}
-            </span>
-            <span>•</span>
-            <span className="flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-slate-400" />
-              {schedules.length > 0
-                ? `${[...new Set(schedules.map((s) => s.day.slice(0, 3)))].join(", ")} • ${schedules[0].startTime} - ${schedules[0].endTime}`
-                : "Schedule TBA"}
-            </span>
-            <span>•</span>
-            <span className="flex items-center gap-1.5">
-              <CalendarDays className="w-3.5 h-3.5 text-slate-400" />
-              {new Date(cls.startDate).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} – {new Date(cls.endDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
-            </span>
           </div>
         </div>
 
-        {/* Primary Header Action */}
-        <div className="flex items-center gap-2 shrink-0">
-          {activeTab && (
-            <button
-              type="button"
-              onClick={() => setActiveTab(null)}
-              className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-2xs"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" /> Back to Modules
-            </button>
-          )}
-          <button
-            onClick={() => setShowEvaluationPolicyModal(true)}
-            className="px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1.5 shadow-2xs"
-          >
-            <Sliders className="w-3.5 h-3.5 text-slate-500" /> Evaluation Policy
-          </button>
-          {cls.status === "completed" ? (
-            <button
-              onClick={() => setShowArchiveModal(true)}
-              className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2"
-            >
-              <FolderOpen className="w-4 h-4 text-slate-500" /> Historical Archive
-            </button>
-          ) : (
-            <button
-              onClick={() => setShowAttendanceModal(true)}
-              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-2 hover:scale-[1.01] active:scale-[0.99]"
-            >
-              <ClipboardCheck className="w-4 h-4" /> Take Attendance
-            </button>
-          )}
+        {/* Flush Accessible Tab Strip */}
+        <div
+          role="tablist"
+          aria-label="Classroom Modules"
+          className="px-4 border-t border-slate-100 bg-slate-50/50 flex items-center gap-1 overflow-x-auto no-scrollbar"
+        >
+          {(
+            [
+              { id: null, label: "Overview", icon: LayoutGrid },
+              { id: "live", label: "Live Classroom", icon: Presentation, live: true },
+              { id: "outline", label: `Outline & Slides (${courseSyllabus.length})`, icon: BookOpen },
+              { id: "attendance", label: `Attendance (${classroomSessions.length})`, icon: ClipboardCheck },
+              { id: "assignments", label: `Assignments (${assignments.length})`, icon: ListTodo },
+              { id: "tests", label: `Class Tests (${tests.length})`, icon: FileText },
+            ] as const
+          ).map((item) => {
+            const Icon = item.icon;
+            const selected = activeTab === item.id;
+            return (
+              <button
+                key={item.id ?? "overview"}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => setActiveTab(item.id)}
+                className={`relative flex-none px-3.5 py-2.5 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
+                  selected
+                    ? "border-indigo-600 text-indigo-700 bg-white"
+                    : "border-transparent text-slate-500 hover:text-slate-900 hover:bg-white/60"
+                }`}
+              >
+                <Icon className={`w-3.5 h-3.5 ${"live" in item && item.live ? "text-emerald-600" : ""}`} />
+                <span>{item.label}</span>
+                {"live" in item && item.live && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                )}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -1645,664 +1699,64 @@ export default function TeacherClassroomDetail({ classroomId }: TeacherClassroom
 
       {/* ── TAB CONTENT (5 Streamlined Tabs) ── */}
 
-      {/* ── TAB 1: LIVE CLASS (Slide View + Memory + Live Attendance) ── */}
+      {/* ── TAB 1: LIVE CLASS COCKPIT ── */}
       {activeTab === "live" && (
-        <div className="space-y-6">
-          {/* ── Lecture Topics Roadmap Table (List View) ── */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
-            {/* Header & Overall Progress Summary */}
-            <div className="p-5 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-4 bg-slate-50/60">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 shrink-0 shadow-2xs">
-                  <Presentation className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-extrabold text-slate-900 tracking-tight">
-                      Live Class & Lecture Topics Roadmap
-                    </h3>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-100 text-indigo-700">
-                      Table List View
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Structured roadmap with real-time progress bars and automated start/finish timestamps.
-                  </p>
-                </div>
-              </div>
-
-              {/* Progress Summary Pill */}
-              <div className="flex items-center gap-3 shrink-0 bg-white px-4 py-2 rounded-xl border border-slate-200/80 shadow-2xs">
-                <div className="text-right">
-                  <div className="text-xs font-black text-slate-900">
-                    {courseSyllabus.filter((t) => t.teacherStatus === "done").length} / {courseSyllabus.length} Topics Finished
-                  </div>
-                  <div className="text-[11px] text-slate-500 font-semibold">
-                    {Math.round(
-                      (courseSyllabus.filter((t) => t.teacherStatus === "done").length / (courseSyllabus.length || 1)) * 100
-                    )}% Syllabus Covered
-                  </div>
-                </div>
-                <div className="w-20 bg-slate-100 rounded-full h-2.5 overflow-hidden border border-slate-200">
-                  <div
-                    className="h-full bg-emerald-500 rounded-full transition-all duration-500"
-                    style={{
-                      width: `${Math.round(
-                        (courseSyllabus.filter((t) => t.teacherStatus === "done").length / (courseSyllabus.length || 1)) * 100
-                      )}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Table View */}
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-slate-50/90 border-b border-slate-200/80 text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
-                    <th className="py-3 px-4 w-16 text-center">Week</th>
-                    <th className="py-3 px-4 min-w-[240px]">Lecture Topic</th>
-                    <th className="py-3 px-4 min-w-[130px]">Status</th>
-                    <th className="py-3 px-4 min-w-[190px]">Progress</th>
-                    <th className="py-3 px-4 min-w-[130px]">Start Date</th>
-                    <th className="py-3 px-4 min-w-[130px]">Finish Date</th>
-                    <th className="py-3 px-4 text-right min-w-[180px]">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {courseSyllabus.map((top) => {
-                    const isSel = currentTopic?.id === top.id;
-                    const isDone = top.teacherStatus === "done";
-                    const isCurrent = top.teacherStatus === "current";
-                    const isPending = top.teacherStatus === "pending";
-                    const totalSlides = top.totalSlides || 20;
-                    const completedSlides = isDone ? totalSlides : (top.completedSlides || 0);
-                    const progressPercent = isDone
-                      ? 100
-                      : isCurrent
-                      ? Math.max(10, Math.round((completedSlides / totalSlides) * 100))
-                      : 0;
-
-                    return (
-                      <tr
-                        key={top.id}
-                        onClick={() => setSelectedTopicId(top.id)}
-                        className={`transition-colors cursor-pointer group ${
-                          isSel
-                            ? "bg-indigo-50/40 border-l-4 border-l-indigo-600"
-                            : isDone
-                            ? "hover:bg-slate-50/70"
-                            : "hover:bg-slate-50/70"
-                        }`}
-                      >
-                        {/* Week Badge */}
-                        <td className="py-3.5 px-4 text-center">
-                          <span
-                            className={`inline-flex items-center justify-center font-black rounded-lg text-xs w-8 h-8 ${
-                              isDone
-                                ? "bg-emerald-100 text-emerald-800"
-                                : isCurrent
-                                ? "bg-indigo-600 text-white shadow-xs"
-                                : "bg-slate-100 text-slate-700"
-                            }`}
-                          >
-                            W{top.week}
-                          </span>
-                        </td>
-
-                        {/* Lecture Topic */}
-                        <td className="py-3.5 px-4">
-                          <div className="flex flex-col gap-0.5">
-                            <div className="flex items-center gap-2">
-                              <span className="font-extrabold text-slate-900 group-hover:text-indigo-600 transition-colors">
-                                {top.topic}
-                              </span>
-                              {isSel && (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-black text-indigo-700 bg-indigo-100 px-2 py-0.5 rounded-md">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 animate-ping" />
-                                  Active in Presenter
-                                </span>
-                              )}
-                            </div>
-                            <div className="flex items-center gap-2 text-[11px] text-slate-500">
-                              <span className="font-medium">{totalSlides} Slides</span>
-                              {top.subTopics && top.subTopics.length > 0 && (
-                                <>
-                                  <span>•</span>
-                                  <span className="line-clamp-1">{top.subTopics.slice(0, 2).join(", ")}</span>
-                                </>
-                              )}
-                            </div>
-                          </div>
-                        </td>
-
-                        {/* Status */}
-                        <td className="py-3.5 px-4">
-                          {isDone ? (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                              Completed
-                            </span>
-                          ) : isCurrent ? (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-                              Teaching Now
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                              <Clock className="w-3.5 h-3.5 text-slate-400" />
-                              Upcoming
-                            </span>
-                          )}
-                        </td>
-
-                        {/* Progress Bar */}
-                        <td className="py-3.5 px-4">
-                          <div className="space-y-1.5 max-w-[170px]">
-                            <div className="flex items-center justify-between text-[11px] font-bold">
-                              <span className={isDone ? "text-emerald-700" : isCurrent ? "text-indigo-600" : "text-slate-400"}>
-                                {isDone ? "100%" : `${progressPercent}%`}
-                              </span>
-                              <span className="text-[10px] text-slate-400 font-medium">
-                                {isDone
-                                  ? `${totalSlides}/${totalSlides} Slides`
-                                  : isCurrent
-                                  ? `${completedSlides}/${totalSlides} Slides`
-                                  : "0%"}
-                              </span>
-                            </div>
-                            <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden border border-slate-200/60">
-                              <div
-                                className={`h-full rounded-full transition-all duration-300 ${
-                                  isDone
-                                    ? "bg-emerald-500"
-                                    : isCurrent
-                                    ? "bg-indigo-600"
-                                    : "bg-slate-200"
-                                }`}
-                                style={{ width: `${progressPercent}%` }}
-                              />
-                            </div>
-                          </div>
-                        </td>
-
-                        {/* Start Date */}
-                        <td className="py-3.5 px-4">
-                          {top.startDate ? (
-                            <div className="flex items-center gap-1.5 text-slate-700 font-semibold text-xs">
-                              <Calendar className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-                              <span>{top.startDate}</span>
-                            </div>
-                          ) : (
-                            <span className="text-slate-400 text-xs italic font-medium">—</span>
-                          )}
-                        </td>
-
-                        {/* Finish Date */}
-                        <td className="py-3.5 px-4">
-                          {top.finishDate ? (
-                            <div className="flex items-center gap-1.5 text-emerald-700 font-semibold text-xs">
-                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                              <span>{top.finishDate}</span>
-                            </div>
-                          ) : isCurrent ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 bg-indigo-50 px-2.5 py-0.5 rounded-lg border border-indigo-200 animate-pulse">
-                              In Progress...
-                            </span>
-                          ) : (
-                            <span className="text-slate-400 text-xs italic font-medium">—</span>
-                          )}
-                        </td>
-
-                        {/* Action Buttons */}
-                        <td className="py-3.5 px-4 text-right">
-                          <div className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
-                            {isCurrent ? (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setSelectedTopicId(top.id);
-                                    handleOpenSlidePresenter(top);
-                                  }}
-                                  className="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1"
-                                  title="Present Slides"
-                                >
-                                  <Tv className="w-3.5 h-3.5" /> Present
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleFinishTopic(top)}
-                                  className="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-bold transition-all flex items-center gap-1"
-                                  title="Finish Topic (Auto-sets finish date to today)"
-                                >
-                                  <Check className="w-3.5 h-3.5 text-emerald-600" /> Finish ✓
-                                </button>
-                              </>
-                            ) : isPending ? (
-                              <button
-                                type="button"
-                                onClick={() => handleStartTopic(top)}
-                                className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5"
-                                title="Start Teaching (Auto-sets start date to today)"
-                              >
-                                <Play className="w-3 h-3 text-emerald-400 fill-emerald-400" /> Start Teaching
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setSelectedTopicId(top.id);
-                                  handleOpenSlidePresenter(top);
-                                }}
-                                className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors flex items-center gap-1"
-                                title="Review Slides"
-                              >
-                                <Eye className="w-3.5 h-3.5" /> Review Deck
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* Active Running Topic Hero Banner */}
-          {currentTopic && (
-            <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-2xl p-6 shadow-md border border-indigo-900/60 space-y-4">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                      TEACHING NOW • WEEK {currentTopic.week}
-                    </span>
-                    {currentTopic.startDate && (
-                      <span className="text-xs font-semibold text-slate-300 bg-white/10 px-2.5 py-0.5 rounded-md flex items-center gap-1.5">
-                        <Calendar className="w-3 h-3 text-indigo-300" /> Started: {currentTopic.startDate}
-                      </span>
-                    )}
-                    <span className="text-xs font-bold text-indigo-300 bg-indigo-950 border border-indigo-800 px-2.5 py-0.5 rounded-md">
-                      {topicSessions.length} {topicSessions.length === 1 ? "Session" : "Sessions"} Conducted
-                    </span>
-                  </div>
-                  <h2 className="text-lg md:text-xl font-extrabold text-white tracking-tight pt-1">
-                    {currentTopic.topic}
-                  </h2>
-                  {currentTopic.subTopics && currentTopic.subTopics.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {currentTopic.subTopics.map((sub, i) => (
-                        <span key={i} className="text-[11px] bg-white/10 text-slate-200 px-2.5 py-0.5 rounded-md font-medium">
-                          {sub}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    onClick={() => handleOpenSlidePresenter(currentTopic)}
-                    className="px-4 py-2.5 bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-400 hover:to-violet-500 text-white font-extrabold rounded-xl text-xs shadow-md transition-all flex items-center gap-2 hover:scale-105 active:scale-95"
-                  >
-                    <Tv className="w-4 h-4 text-white" /> Open Fullscreen Presenter
-                  </button>
-                  {currentTopic.teacherStatus !== "done" ? (
-                    <button
-                      onClick={() => handleFinishTopic(currentTopic)}
-                      className="px-3.5 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold rounded-xl text-xs transition-colors flex items-center gap-1.5 border border-white/20"
-                    >
-                      <Check className="w-4 h-4 text-emerald-400" /> Finish Topic ✓
-                    </button>
-                  ) : (
-                    <span className="px-3.5 py-2.5 bg-emerald-900/60 text-emerald-300 text-xs font-bold rounded-xl border border-emerald-700/60 flex items-center gap-1.5">
-                      <CheckCircle2 className="w-4 h-4" /> Completed
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* ── In-Page Native Slide Deck Presenter Viewer ── */}
-          <div className="bg-slate-950 text-white rounded-2xl border border-indigo-950/80 shadow-xl overflow-hidden space-y-0">
-            {/* Presenter Screen Topbar */}
-            <div className="px-5 py-3.5 bg-slate-900/90 border-b border-indigo-950/60 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-indigo-600/30 border border-indigo-500/40 flex items-center justify-center text-indigo-400">
-                  <Presentation className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-black text-white uppercase tracking-wider">
-                      {currentTopic?.materialFileName || "Presentation1.pptx"}
-                    </span>
-                    <span className="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold px-2 py-0.5 rounded-full">
-                      Native In-App Slide Runner
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-400">
-                    Active Module: <span className="text-indigo-300 font-semibold">{currentTopic?.topic}</span>
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2.5">
-                <span className="text-xs font-mono font-bold text-indigo-300 bg-indigo-950/80 px-2.5 py-1 rounded-lg border border-indigo-800">
-                  Slide {activeSlideNum} of {totalSlidesCount}
-                </span>
-                <button
-                  onClick={() => handleOpenSlidePresenter(currentTopic)}
-                  className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold rounded-xl shadow-md flex items-center gap-1.5 transition-all hover:scale-105 active:scale-95"
-                >
-                  <Maximize2 className="w-3.5 h-3.5" /> Full Screen
-                </button>
-              </div>
-            </div>
-
-            {/* Slide Presentation Screen Viewport (16:9) */}
-            <div className="relative aspect-video max-h-[460px] w-full bg-slate-900 flex items-center justify-center overflow-hidden group select-none">
-              {isPresentation1 ? (
-                <img
-                  src={`/Presentation Deck/presentation1_slides/slide_${Math.max(1, Math.min(20, activeSlideNum))}.png`}
-                  alt={`Slide ${activeSlideNum}`}
-                  className="w-full h-full object-contain pointer-events-none"
-                />
-              ) : isInception ? (
-                <iframe
-                  src={`/Presentation Deck/inception_html/slide_${Math.max(1, Math.min(24, activeSlideNum))}.html`}
-                  title={`Slide ${activeSlideNum}`}
-                  className="w-full h-full border-0 bg-transparent"
-                />
-              ) : isPdfTopic ? (
-                <iframe
-                  src={`${resolveFileUrl(currentMatchedMaterial?.fileUrl || currentMatchedMaterial?.fileData) || "/UML Diagram - Library System.pdf"}#page=${activeSlideNum}&view=FitH`}
-                  title="PDF Slide Document"
-                  className="w-full h-full border-0 bg-slate-900"
-                />
-              ) : currentMatchedMaterial?.parsedSlides && currentMatchedMaterial.parsedSlides[activeSlideNum - 1] ? (
-                currentMatchedMaterial.parsedSlides[activeSlideNum - 1].imageUrl ? (
-                  <img
-                    src={currentMatchedMaterial.parsedSlides[activeSlideNum - 1].imageUrl}
-                    alt={currentMatchedMaterial.parsedSlides[activeSlideNum - 1].title || `Slide ${activeSlideNum}`}
-                    className="w-full h-full object-contain pointer-events-none"
-                  />
-                ) : (
-                  <div className="w-full h-full flex flex-col justify-between p-6 bg-gradient-to-br from-slate-900 via-slate-900 to-slate-950 text-left">
-                    <div className="border-b border-slate-800 pb-2">
-                      <span className="text-[10px] font-bold text-indigo-400 uppercase font-mono">Slide {activeSlideNum} of {totalSlidesCount}</span>
-                      <h4 className="text-base font-bold text-white mt-1 line-clamp-2">
-                        {currentMatchedMaterial.parsedSlides[activeSlideNum - 1].title}
-                      </h4>
-                    </div>
-                    {currentMatchedMaterial.parsedSlides[activeSlideNum - 1].bullets && (
-                      <ul className="space-y-1.5 my-auto text-xs text-slate-300">
-                        {currentMatchedMaterial.parsedSlides[activeSlideNum - 1].bullets.slice(0, 4).map((b: string, i: number) => (
-                          <li key={i} className="flex items-start gap-2">
-                            <span className="text-indigo-400 font-bold">•</span>
-                            <span className="line-clamp-1">{b}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    <div className="pt-2 text-[10px] font-mono text-slate-500 flex justify-between">
-                      <span>{currentTopic?.topic}</span>
-                      <span>Scholaris Live Class</span>
-                    </div>
-                  </div>
-                )
-              ) : (
-                <div className="w-full h-full flex flex-col items-center justify-center p-8 bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-950 text-center">
-                  <Presentation className="w-16 h-16 text-indigo-400/40 mb-3" />
-                  <h3 className="text-lg font-black text-white">{currentTopic?.topic}</h3>
-                  <p className="text-xs text-indigo-300 mt-1">Slide {activeSlideNum} / {totalSlidesCount}</p>
-                </div>
-              )}
-
-              {/* Prev / Next Click Overlays */}
-              <button
-                type="button"
-                onClick={() => handleStepSlide(-1)}
-                disabled={activeSlideNum <= 1}
-                className="absolute left-3 top-1/2 -translate-y-1/2 p-2.5 rounded-xl bg-slate-950/70 hover:bg-slate-950 text-white disabled:opacity-20 border border-white/10 backdrop-blur-xs transition-all shadow-lg"
-                title="Previous Slide"
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => handleStepSlide(1)}
-                disabled={activeSlideNum >= totalSlidesCount}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-2.5 rounded-xl bg-slate-950/70 hover:bg-slate-950 text-white disabled:opacity-20 border border-white/10 backdrop-blur-xs transition-all shadow-lg"
-                title="Next Slide"
-              >
-                <ChevronRight className="w-5 h-5" />
-              </button>
-
-              {/* State Memory Indicator */}
-              <div className="absolute bottom-3 right-3 px-2.5 py-1 rounded-md bg-slate-950/80 border border-emerald-500/30 text-[10px] font-bold text-emerald-400 flex items-center gap-1.5 backdrop-blur-xs">
-                <CheckCircle2 className="w-3 h-3 text-emerald-400" /> PostgreSQL DB Synced • Resumes on any device
-              </div>
-            </div>
-
-            {/* Bottom Slide Navigator & Quick Stepper */}
-            <div className="px-5 py-3 bg-slate-900/90 border-t border-indigo-950/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
-                {Array.from({ length: Math.min(20, totalSlidesCount) }, (_, i) => i + 1).map((sNum) => (
-                  <button
-                    key={sNum}
-                    type="button"
-                    onClick={() => handleJumpToSlide(sNum)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-extrabold transition-all shrink-0 ${
-                      sNum === activeSlideNum
-                        ? "bg-indigo-600 text-white ring-2 ring-indigo-400 shadow-md scale-105"
-                        : sNum < activeSlideNum
-                        ? "bg-emerald-950/80 text-emerald-300 border border-emerald-800/60"
-                        : "bg-slate-800 text-slate-400 hover:bg-slate-700 hover:text-white"
-                    }`}
-                  >
-                    {sNum}
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => handleStepSlide(-1)}
-                  disabled={activeSlideNum <= 1}
-                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-xs font-bold text-slate-200 transition-colors"
-                >
-                  ← Prev
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleStepSlide(1)}
-                  disabled={activeSlideNum >= totalSlidesCount}
-                  className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-30 text-xs font-extrabold text-white transition-colors shadow-sm"
-                >
-                  Next (+1) →
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* ── Today's Live Attendance Quick Box ── */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/60">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100">
-                  <ClipboardCheck className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider">
-                    TODAY'S CLASS ATTENDANCE ({presentCount}/{students.length} PRESENT)
-                  </h3>
-                  <p className="text-[11px] text-slate-500 font-medium">
-                    Topic: {sessionTopic || currentTopic?.topic || "Current Lecture"}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setAllAttendance("present")}
-                  className="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors"
-                >
-                  Mark All Present
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowAttendanceModal(true)}
-                  className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5"
-                >
-                  <ClipboardCheck className="w-3.5 h-3.5 text-emerald-400" /> Save & Finalize Attendance
-                </button>
-              </div>
-            </div>
-
-            {/* Quick Student Attendance Roster Table */}
-            <div className="overflow-x-auto max-h-[340px] overflow-y-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider sticky top-0 bg-slate-50 z-10">
-                    <th className="px-5 py-3">Student Name</th>
-                    <th className="px-5 py-3">Roll Number</th>
-                    <th className="px-5 py-3">Current Status</th>
-                    <th className="px-5 py-3 text-right">Quick Toggle</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-xs">
-                  {students.map((student) => {
-                    const status = attendanceMap[student.id] || "present";
-                    return (
-                      <tr key={student.id} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="px-5 py-3 font-bold text-slate-900">
-                          {student.name}
-                        </td>
-                        <td className="px-5 py-3 font-mono text-[11px] text-slate-500">
-                          {student.rollNo}
-                        </td>
-                        <td className="px-5 py-3">
-                          <span
-                            className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md ${
-                              status === "present"
-                                ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                                : status === "late"
-                                ? "bg-amber-100 text-amber-800 border border-amber-200"
-                                : "bg-red-100 text-red-800 border border-red-200"
-                            }`}
-                          >
-                            {status}
-                          </span>
-                        </td>
-                        <td className="px-5 py-3 text-right">
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setAttendanceMap((p) => ({ ...p, [student.id]: "present" }))}
-                              className={`px-2 py-1 rounded text-[11px] font-bold transition-all ${
-                                status === "present"
-                                  ? "bg-emerald-600 text-white shadow-2xs"
-                                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                              }`}
-                            >
-                              Present
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setAttendanceMap((p) => ({ ...p, [student.id]: "late" }))}
-                              className={`px-2 py-1 rounded text-[11px] font-bold transition-all ${
-                                status === "late"
-                                  ? "bg-amber-500 text-white shadow-2xs"
-                                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                              }`}
-                            >
-                              Late
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setAttendanceMap((p) => ({ ...p, [student.id]: "absent" }))}
-                              className={`px-2 py-1 rounded text-[11px] font-bold transition-all ${
-                                status === "absent"
-                                  ? "bg-red-600 text-white shadow-2xs"
-                                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                              }`}
-                            >
-                              Absent
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* Topic Lecture History */}
-          {currentTopic && topicSessions.length > 0 && (
-            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
-              <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-                <h4 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-                  <CalendarDays className="w-4 h-4 text-indigo-600" /> Past Sessions for "{currentTopic.topic}" ({topicSessions.length})
-                </h4>
-              </div>
-              <div className="divide-y divide-slate-100">
-                {topicSessions.map((sess, idx) => {
-                  const sessAttendance = attendanceRecords.filter((r) => r.sessionId === sess.id);
-                  const present = sessAttendance.filter((r) => r.status === "present").length;
-                  return (
-                    <div key={sess.id} className="p-4 flex items-center justify-between text-xs hover:bg-slate-50">
-                      <div>
-                        <span className="font-bold text-slate-900">Session #{topicSessions.length - idx}: {sess.topicCovered}</span>
-                        <p className="text-slate-500 text-[11px]">{new Date(sess.date).toLocaleDateString()} • {sess.duration || "1h 30m"}</p>
-                      </div>
-                      <span className="px-2.5 py-1 bg-emerald-50 text-emerald-700 font-bold rounded-lg text-xs">
-                        {present} Present
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
+        <LiveClassroomWorkspace
+          classroomId={cls.id}
+          courseCode={course.code}
+          courseTitle={course.title}
+          courseSyllabus={courseSyllabus}
+          currentTopic={currentTopic}
+          onSelectTopic={(id) => setSelectedTopicId(id)}
+          onStartTopic={handleStartTopic}
+          onFinishTopic={handleFinishTopic}
+          availableMaterials={availableMaterials}
+          activeSlideNum={activeSlideNum}
+          totalSlidesCount={totalSlidesCount}
+          onStepSlide={handleStepSlide}
+          onJumpToSlide={handleJumpToSlide}
+          onOpenSlidePresenter={handleOpenSlidePresenter}
+          resolveFileUrl={resolveFileUrl}
+          students={students}
+          attendanceMap={attendanceMap}
+          onUpdateAttendanceMap={setAttendanceMap}
+          onSetAllAttendance={setAllAttendance}
+          onOpenAttendanceModal={(prefill) => {
+            if (prefill?.topic) setSessionTopic(prefill.topic);
+            if (prefill?.duration) setSessionDuration(prefill.duration);
+            if (prefill?.notes !== undefined) setSessionNotes(prefill.notes);
+            setShowAttendanceModal(true);
+          }}
+          classroomSessions={classroomSessions}
+          attendanceRecords={attendanceRecords}
+          onOpenMaterialModal={() => setShowMaterialModal(true)}
+          onOpenAnnouncementModal={() => setShowAnnouncementModal(true)}
+        />
       )}
 
-      {/* ── TAB 2: COURSE OUTLINE & SLIDES (Course Materials Merged Inside!) ── */}
+      {/* ── TAB 2: COURSE OUTLINE & SLIDES (Clean 8/4 Split) ── */}
       {activeTab === "outline" && (
-        <div className="space-y-6">
-          {/* Header & Filter bar */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-extrabold text-slate-900">Course Outline & Attached Slide Decks</h3>
-                <span className="text-[10px] bg-indigo-50 text-indigo-700 font-bold px-2 py-0.5 rounded-md border border-indigo-200/60">
-                  Materials Integrated
-                </span>
-              </div>
-              <p className="text-xs text-slate-500 mt-1">
-                Attach presentation slides to each topic. Present directly or resume from your last saved slide position.
-              </p>
+        <div className="space-y-4">
+          {/* Toolbar */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <h2 className="text-sm font-extrabold text-slate-900">Syllabus Topics</h2>
+              <span className="text-xs font-semibold text-slate-500">
+                {completedTopicsCount} / {courseSyllabus.length} completed
+              </span>
             </div>
-            <div className="flex items-center gap-2">
-              <div className="flex items-center border border-slate-200 rounded-xl p-1 bg-slate-50 text-xs">
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center border border-slate-200 rounded-xl p-0.5 bg-white text-xs shadow-2xs">
                 {(["all", "current", "done", "pending"] as const).map((mode) => (
                   <button
                     key={mode}
+                    type="button"
                     onClick={() => setSyllabusFilter(mode)}
-                    className={`px-3 py-1.5 rounded-lg capitalize font-semibold transition-all ${
+                    className={`px-3 py-1 rounded-lg capitalize font-semibold transition-colors cursor-pointer ${
                       syllabusFilter === mode
-                        ? "bg-white text-slate-900 shadow-xs font-bold"
-                        : "text-slate-500 hover:text-slate-800"
+                        ? "bg-slate-900 text-white"
+                        : "text-slate-500 hover:text-slate-900"
                     }`}
                   >
                     {mode}
@@ -2311,126 +1765,115 @@ export default function TeacherClassroomDetail({ classroomId }: TeacherClassroom
               </div>
 
               <button
+                type="button"
                 onClick={openAddSyllabus}
-                className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 shrink-0"
+                className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-colors inline-flex items-center gap-1.5 shadow-2xs cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" /> Add Topic & Slide
+                <Plus className="w-3.5 h-3.5" /> Add Topic
               </button>
             </div>
           </div>
 
-          {/* Topics List with Embedded Slides */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden divide-y divide-slate-100">
-            {filteredSyllabus.length === 0 ? (
-              <div className="py-12 text-center text-xs text-slate-500">
-                No syllabus topics found for this filter.
-              </div>
-            ) : (
-              filteredSyllabus.map((top) => {
-                const isDone = top.teacherStatus === "done";
-                const isCurrent = top.teacherStatus === "current";
-                const slideFile = top.materialFileName || (top.week === 1 ? "Presentation1.pptx" : top.week === 2 ? "Inception_v2 copy.pptx" : "Presentation1.pptx");
-                const currentSlideNum = (top.completedSlides || 0) + 1;
-                const totalSlides = top.totalSlides || 20;
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Left (8 cols): Clean Syllabus Roadmap */}
+            <div className="lg:col-span-8 min-w-0 bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden divide-y divide-slate-100">
+              {filteredSyllabus.length === 0 ? (
+                <div className="py-14 text-center text-xs text-slate-500">
+                  No syllabus topics match this filter.
+                </div>
+              ) : (
+                filteredSyllabus.map((top) => {
+                  const isDone = top.teacherStatus === "done";
+                  const isCurrent = top.teacherStatus === "current";
+                  const totalSlides = top.totalSlides || 20;
+                  const completedSlides = isDone ? totalSlides : (top.completedSlides || 0);
+                  const pct = isDone ? 100 : Math.min(100, Math.round((completedSlides / totalSlides) * 100));
+                  const linkedMaterial = availableMaterials.find(
+                    (m) =>
+                      (top.materialId && m.id === top.materialId) ||
+                      (top.materialFileName &&
+                        m.fileName &&
+                        m.fileName.toLowerCase() === top.materialFileName.toLowerCase())
+                  );
+                  const slideFile = top.materialFileName || linkedMaterial?.fileName || "";
 
-                return (
-                  <div
-                    key={top.id}
-                    className={`p-4 sm:p-5 transition-colors ${
-                      isDone ? "bg-emerald-50/15" : isCurrent ? "bg-indigo-50/25" : "hover:bg-slate-50/60"
-                    }`}
-                  >
-                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                      {/* Left: Week Avatar + Topic Title + Tags + Slide Pill */}
-                      <div className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1">
-                        {/* Week Badge */}
+                  return (
+                    <div
+                      key={top.id}
+                      className={`p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                        isCurrent ? "bg-indigo-50/35" : "hover:bg-slate-50/70"
+                      }`}
+                    >
+                      <div className="flex items-start gap-3 min-w-0 flex-1">
                         <div
-                          className={`w-12 h-12 rounded-xl flex flex-col items-center justify-center shrink-0 border ${
+                          className={`w-10 h-10 rounded-xl flex flex-col items-center justify-center shrink-0 border text-xs font-extrabold ${
                             isDone
                               ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                               : isCurrent
-                              ? "bg-indigo-50 text-indigo-700 border-indigo-200 ring-2 ring-indigo-500/20"
-                              : "bg-slate-100 text-slate-700 border-slate-200"
+                              ? "bg-indigo-600 text-white border-indigo-600"
+                              : "bg-slate-100 text-slate-600 border-slate-200"
                           }`}
                         >
-                          <span className="text-[9px] font-black uppercase tracking-wider text-slate-500">WK</span>
-                          <span className="text-base font-extrabold leading-none">{top.week}</span>
+                          <span className="text-[8px] uppercase opacity-75">WK</span>
+                          <span className="leading-none">{top.week}</span>
                         </div>
 
-                        {/* Details */}
-                        <div className="min-w-0 space-y-1.5 flex-1">
+                        <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <h4 className={`text-sm font-bold truncate ${isDone ? "text-slate-500 line-through" : "text-slate-900"}`}>
-                              {top.topic}
-                            </h4>
+                            <h4 className="text-sm font-bold text-slate-900">{top.topic}</h4>
                             <span
-                              className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md ${
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                                 isDone
-                                  ? "bg-emerald-100 text-emerald-800"
+                                  ? "bg-emerald-50 text-emerald-700"
                                   : isCurrent
-                                  ? "bg-indigo-100 text-indigo-800"
-                                  : "bg-slate-100 text-slate-600"
+                                  ? "bg-indigo-100 text-indigo-700"
+                                  : "bg-slate-100 text-slate-500"
                               }`}
                             >
-                              {top.teacherStatus}
+                              {isDone ? "Completed" : isCurrent ? "Teaching Now" : "Upcoming"}
                             </span>
                           </div>
 
-                          {/* Subtopics chips */}
                           {top.subTopics && top.subTopics.length > 0 && (
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {top.subTopics.map((sub, idx) => (
-                                <span
-                                  key={idx}
-                                  className="text-[11px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md font-medium"
-                                >
-                                  {sub}
-                                </span>
-                              ))}
-                            </div>
+                            <p className="text-xs text-slate-500 line-clamp-1">
+                              {top.subTopics.join(" · ")}
+                            </p>
                           )}
 
-                          {/* Attached Slide Deck Info Row */}
-                          <div className="flex flex-wrap items-center gap-2.5 pt-0.5 text-xs text-slate-500">
-                            <div className="inline-flex items-center gap-1.5 text-slate-700 font-medium bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200/80">
-                              <Presentation className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                              <span className="font-semibold text-slate-800 truncate max-w-[180px] sm:max-w-[260px]">{slideFile}</span>
-                              <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200/60 font-mono">
-                                {slideFile.toLowerCase().endsWith(".pdf") ? "PDF" : "PPTX"}
+                          <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 pt-0.5">
+                            {slideFile ? (
+                              <span className="inline-flex items-center gap-1.5 text-slate-700 font-medium">
+                                <Presentation className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                                <span className="truncate max-w-[200px]">{slideFile}</span>
                               </span>
-                            </div>
-
-                            <div className="flex items-center gap-2 font-mono text-[11px] text-slate-600">
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => openEditSyllabus(top)}
+                                className="text-slate-400 hover:text-indigo-600 font-medium cursor-pointer"
+                              >
+                                + Attach slide deck
+                              </button>
+                            )}
+                            <span className="text-slate-300">•</span>
+                            <div className="inline-flex items-center gap-2 font-mono">
                               <span>
-                                Slide <strong className="text-indigo-600 font-bold">{currentSlideNum}</strong> of {totalSlides}
+                                {isDone ? `${totalSlides}/${totalSlides}` : `${completedSlides}/${totalSlides}`} slides
                               </span>
-                              <div className="hidden sm:flex items-center gap-1.5">
-                                <div className="w-14 h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                                  <div
-                                    className="h-full bg-indigo-600 rounded-full"
-                                    style={{ width: `${Math.round(((top.completedSlides || 0) / totalSlides) * 100)}%` }}
-                                  />
-                                </div>
-                                <span className="text-[10px] text-slate-500 font-bold">
-                                  {Math.round(((top.completedSlides || 0) / totalSlides) * 100)}%
-                                </span>
+                              <div className="w-16 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full ${isDone ? "bg-emerald-500" : "bg-indigo-600"}`}
+                                  style={{ width: `${pct}%` }}
+                                />
                               </div>
+                              <span className="font-bold text-slate-700">{pct}%</span>
                             </div>
                           </div>
                         </div>
                       </div>
 
-                      {/* Right: Consolidated Clean Action Bar */}
-                      <div className="flex items-center gap-2 shrink-0 self-end lg:self-center">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenSlidePresenter({ ...top, materialFileName: slideFile })}
-                          className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-xs transition-all flex items-center gap-1.5 hover:scale-[1.02] active:scale-95"
-                          title="Open Slide Presenter Modal"
-                        >
-                          <Tv className="w-3.5 h-3.5" /> Present Slide
-                        </button>
-
+                      {/* Quiet Action Cluster (2 primary + compact icons) */}
+                      <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
                         <button
                           type="button"
                           onClick={() => {
@@ -2438,131 +1881,145 @@ export default function TeacherClassroomDetail({ classroomId }: TeacherClassroom
                             updateSyllabusTopic(top.id, { teacherStatus: "current" });
                             setActiveTab("live");
                           }}
-                          className="px-3 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 shadow-2xs"
-                          title="Set as Current and Open Live Class"
+                          className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                         >
-                          <Presentation className="w-3.5 h-3.5 text-emerald-400" /> Start Live Class
+                          <Play className="w-3 h-3" /> Teach
                         </button>
-
-                        {top.teacherStatus !== "done" ? (
+                        {slideFile && (
                           <button
                             type="button"
-                            onClick={() => handleMarkTopicStatus(top.id, "done")}
-                            className="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-bold transition-colors"
+                            onClick={() => handleOpenSlidePresenter({ ...top, materialFileName: slideFile })}
+                            className="px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                            title="Open Fullscreen Slide Presenter"
                           >
-                            Mark Done
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => handleMarkTopicStatus(top.id, "pending")}
-                            className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors"
-                          >
-                            Reset
+                            <Tv className="w-3.5 h-3.5 text-indigo-600" /> Slides
                           </button>
                         )}
-
+                        <button
+                          type="button"
+                          onClick={() => handleMarkTopicStatus(top.id, isDone ? "pending" : "done")}
+                          className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                            isDone
+                              ? "bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100"
+                              : "bg-white border-slate-200 text-slate-500 hover:text-emerald-700 hover:border-emerald-200"
+                          }`}
+                          title={isDone ? "Reopen topic" : "Mark topic completed"}
+                        >
+                          {isDone ? <RotateCcw className="w-3.5 h-3.5" /> : <Check className="w-3.5 h-3.5" />}
+                        </button>
                         <button
                           type="button"
                           onClick={() => openEditSyllabus(top)}
-                          className="p-2 text-slate-400 hover:text-slate-700 rounded-xl hover:bg-slate-100 border border-slate-200 transition-colors"
-                          title="Edit Topic or Attach Slide Deck"
+                          className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 border border-slate-200 bg-white transition-colors cursor-pointer"
+                          title="Edit topic or attach deck"
                         >
                           <Edit2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-
-          {/* Course Materials & Slide Repository Section (Inside Outline) */}
-          <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-3">
-              <div>
-                <h4 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-                  <FolderOpen className="w-4 h-4 text-indigo-600" /> Course Materials & Presentation Decks Repository
-                </h4>
-                <p className="text-[11px] text-slate-500 font-medium">
-                  Directly run or attach any course presentation deck. All slides run in-app with database memory.
-                </p>
-              </div>
-              <button
-                onClick={() => setShowMaterialModal(true)}
-                className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors shadow-2xs"
-              >
-                <Plus className="w-3.5 h-3.5" /> Upload Material
-              </button>
+                  );
+                })
+              )}
             </div>
 
-            <div className="bg-white rounded-xl border border-slate-200/80 shadow-xs overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                      <th className="px-5 py-3.5">Material / Deck Title</th>
-                      <th className="px-5 py-3.5">Source Filename</th>
-                      <th className="px-5 py-3.5">Format</th>
-                      <th className="px-5 py-3.5 text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 text-xs">
-                    {availableMaterials.map((mat) => {
-                      const isMatPdf =
-                        mat.type === "PDF" ||
-                        Boolean(mat.fileName && mat.fileName.toLowerCase().endsWith(".pdf")) ||
-                        mat.title.toLowerCase().endsWith(".pdf");
-                      const resolvedUrl = mat.fileUrl || mat.fileData;
-                      return (
-                        <tr key={mat.id} className="hover:bg-slate-50/80 transition-colors group">
-                          <td className="px-5 py-4">
-                            <div className="flex items-center gap-3">
-                              <div className="p-2 rounded-lg bg-indigo-50 text-indigo-600 shrink-0">
-                                <Presentation className="w-4 h-4" />
-                              </div>
-                              <span className="font-bold text-slate-900 group-hover:text-indigo-600 transition-colors">
-                                {mat.title}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="px-5 py-4 font-mono text-[11px] text-slate-500">
-                            {mat.fileName || "Presentation File"}
-                          </td>
-                          <td className="px-5 py-4 whitespace-nowrap">
-                            <span className="text-[10px] font-black uppercase px-2 py-0.5 bg-indigo-100 text-indigo-700 rounded">
-                              {mat.type}
-                            </span>
-                          </td>
-                          <td className="px-5 py-4 text-right whitespace-nowrap">
-                            <button
-                              onClick={() => {
-                                setPresenterMaterial({
-                                  id: mat.id,
-                                  title: mat.title,
-                                  fileName: mat.fileName,
-                                  fileType: isMatPdf ? "PDF" : mat.type,
-                                  fileUrl: resolvedUrl,
-                                  fileData: mat.fileData,
-                                  parsedSlides: mat.parsedSlides,
-                                  pdfUrl: isMatPdf
-                                    ? (resolvedUrl ? resolveFileUrl(resolvedUrl) : (mat.fileName?.toLowerCase().includes("uml") ? "/UML Diagram - Library System.pdf" : `${backendBase}/uploads/${mat.fileName}`))
-                                    : undefined,
-                                });
-                                setIsPresenterOpen(true);
-                              }}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 hover:bg-indigo-600 text-white rounded-lg text-xs font-bold transition-colors shadow-2xs"
-                            >
-                              <Tv className="w-3.5 h-3.5 text-indigo-300" />
-                              <span>Run {mat.type === "PDF" ? "PDF Document" : "Presentation"}</span>
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+            {/* Right (4 cols): Compact Course Materials Sidebar */}
+            <div className="lg:col-span-4 min-w-0 bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
+              <div className="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/60">
+                <div>
+                  <h3 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
+                    <FolderOpen className="w-3.5 h-3.5 text-indigo-600" />
+                    Course Materials ({classroomRepoMaterials.length})
+                  </h3>
+                  <p className="text-[11px] text-slate-500">Uploaded decks & PDFs</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowMaterialModal(true)}
+                  className="px-2.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" /> Upload
+                </button>
+              </div>
+
+              <div className="divide-y divide-slate-100">
+                {classroomRepoMaterials.length === 0 ? (
+                  <div className="p-5 text-center space-y-2">
+                    <p className="text-xs text-slate-500">No course files uploaded yet.</p>
+                    <button
+                      type="button"
+                      onClick={() => setShowMaterialModal(true)}
+                      className="text-xs font-bold text-indigo-600 hover:underline cursor-pointer"
+                    >
+                      + Upload first slide deck or PDF
+                    </button>
+                  </div>
+                ) : (
+                  classroomRepoMaterials.map((mat) => {
+                    const isMatPdf =
+                      mat.type?.toUpperCase() === "PDF" ||
+                      Boolean(mat.fileName && mat.fileName.toLowerCase().endsWith(".pdf"));
+                    const resolvedUrl = mat.fileUrl || mat.fileData;
+                    return (
+                      <div key={mat.id} className="p-3.5 flex items-center justify-between gap-2.5 hover:bg-slate-50/70">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div
+                            className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                              isMatPdf ? "bg-rose-50 text-rose-600" : "bg-indigo-50 text-indigo-600"
+                            }`}
+                          >
+                            {isMatPdf ? <FileText className="w-4 h-4" /> : <Presentation className="w-4 h-4" />}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-slate-900 truncate">{mat.title}</p>
+                            <p className="text-[10px] font-mono text-slate-500 truncate">
+                              {mat.fileName} • {mat.type}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenSlidePresenter(currentTopic, mat)}
+                          className="shrink-0 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Tv className="w-3 h-3 text-indigo-600" /> Run
+                        </button>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Optional Collapsible Demo Decks Footer */}
+              <div className="border-t border-slate-100 bg-slate-50/50 px-4 py-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShowSampleDecks((v) => !v)}
+                  className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 flex items-center justify-between w-full cursor-pointer"
+                >
+                  <span>Built-in Sample Decks (3)</span>
+                  <span>{showSampleDecks ? "Hide" : "Show"}</span>
+                </button>
+                {showSampleDecks && (
+                  <div className="mt-2 space-y-1.5">
+                    {availableMaterials
+                      .filter((m) => ["mat_pres1", "mat_incep2", "mat_uml"].includes(m.id))
+                      .map((mat) => (
+                        <div
+                          key={mat.id}
+                          className="flex items-center justify-between gap-2 bg-white border border-slate-200/80 rounded-lg px-2.5 py-1.5 text-[11px]"
+                        >
+                          <span className="font-medium text-slate-700 truncate">{mat.title}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenSlidePresenter(currentTopic, mat)}
+                            className="text-indigo-600 font-bold hover:underline shrink-0 cursor-pointer"
+                          >
+                            Run
+                          </button>
+                        </div>
+                      ))}
+                  </div>
+                )}
               </div>
             </div>
           </div>

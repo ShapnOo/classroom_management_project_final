@@ -48,21 +48,19 @@ export default function StudentAssignments() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedDataMap, setSubmittedDataMap] = useState<Record<string, any>>({});
   const [remoteAssignments, setRemoteAssignments] = useState<any[]>([]);
+  const [remoteLoaded, setRemoteLoaded] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    fetchClassrooms();
-    fetchCourses();
-    fetchAssignments();
     loadStudentSubmissions();
   }, []);
 
   const loadStudentSubmissions = async () => {
     try {
       const remoteData = await api.getStudentAssignments();
-      if (Array.isArray(remoteData) && remoteData.length > 0) {
+      if (Array.isArray(remoteData)) {
         setRemoteAssignments(remoteData);
         const map: Record<string, any> = {};
         remoteData.forEach((item: any) => {
@@ -72,76 +70,40 @@ export default function StudentAssignments() {
         });
         setSubmittedDataMap(map);
       }
+      setRemoteLoaded(true);
     } catch (err) {
-      console.log("Using local state fallback for assignment submissions.");
+      console.warn("Could not load assignments from API:", err);
+      setRemoteLoaded(true);
     }
   };
 
-  const myClassroomIds = classrooms.filter((c) => c.batchId === CURRENT_STUDENT_BATCH_ID).map((c) => c.id);
-
-  const studentAssignments = assignments.filter(
-    (a) => !a.classroomId || myClassroomIds.includes(a.classroomId)
-  );
-
   const formattedAssignments = useMemo(() => {
-    if (remoteAssignments.length > 0) {
-      return remoteAssignments.map((a) => {
-        const dueDateObj = new Date(a.due_date || a.dueDate);
-        const subRecord = submittedDataMap[a.id] || (a.submission_id ? a : null);
-        const status = a.student_submission_status || (subRecord?.obtained_marks ? "Graded" : subRecord?.id ? "Submitted" : dueDateObj < new Date() ? "Overdue" : "Active");
-
-        return {
-          id: a.id,
-          classroomId: a.classroom_id || a.classroomId,
-          title: a.title,
-          description: a.description || "Complete the assigned tasks following instructions and submit document files.",
-          dueDate: dueDateObj.toLocaleDateString("en-GB", { day: '2-digit', month: 'short', year: 'numeric' }),
-          dueDateObj,
-          totalMarks: Number(a.total_marks || a.totalMarks) || 20,
-          submissions: a.submissions || 0,
-          status,
-          courseCode: a.course_code || "CSE",
-          courseTitle: a.course_title || "Academic Course",
-          teacherName: a.teacher_name || "Faculty Member",
-          submissionDetails: subRecord || null,
-        };
-      });
-    }
-
-    return studentAssignments.map((a) => {
-      const classroom = classrooms.find((c) => c.id === a.classroomId);
-      const course = courses.find((co) => co.id === classroom?.courseId);
-      const subRecord = submittedDataMap[a.id];
-
-      const dueDateObj = new Date(a.dueDate);
-      const isPastDue = dueDateObj < new Date();
-
-      let status: string = a.status;
-      if (subRecord) {
-        status = subRecord.student_submission_status || (subRecord.obtained_marks ? "Graded" : "Submitted");
-      } else if (isPastDue) {
-        status = "Overdue";
-      } else {
-        status = "Active";
-      }
+    if (!remoteLoaded) return [];
+    return remoteAssignments.map((a) => {
+      const dueDateObj = new Date(a.due_date || a.dueDate);
+      const subRecord = submittedDataMap[a.id] || (a.submission_id ? a : null);
+      const status =
+        a.student_submission_status ||
+        (subRecord?.obtained_marks ? "Graded" : subRecord?.id ? "Submitted" : dueDateObj < new Date() ? "Overdue" : "Active");
 
       return {
         id: a.id,
-        classroomId: a.classroomId,
+        classroomId: a.classroom_id || a.classroomId,
         title: a.title,
         description: a.description || "Complete the assigned tasks following instructions and submit document files.",
-        dueDate: dueDateObj.toLocaleDateString("en-GB", { day: '2-digit', month: 'short', year: 'numeric' }),
+        dueDate: dueDateObj.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }),
         dueDateObj,
-        totalMarks: a.totalMarks || 20,
+        totalMarks: Number(a.total_marks || a.totalMarks) || 20,
         submissions: a.submissions || 0,
         status,
-        courseCode: course?.code || "CSE-301",
-        courseTitle: course?.title || "Database System & Web Development",
-        teacherName: "Faculty Member",
+        courseCode: a.course_code || "CSE",
+        courseTitle: a.course_title || "Academic Course",
+        teacherName: a.teacher_name || "Faculty Member",
+        attachmentUrl: a.attachment_url || a.file_url || null,
         submissionDetails: subRecord || null,
       };
     });
-  }, [remoteAssignments, studentAssignments, classrooms, courses, submittedDataMap]);
+  }, [remoteLoaded, remoteAssignments, submittedDataMap]);
 
   const filtered = useMemo(() => {
     return formattedAssignments.filter((a) => {
@@ -479,18 +441,21 @@ export default function StudentAssignments() {
                   {selectedAssignment.description}
                 </p>
                 
-                {/* Reference File Download from Teacher */}
-                <div className="pt-2 flex items-center gap-2">
-                  <span className="text-[11px] font-medium text-slate-500">Reference Guide:</span>
-                  <a
-                    href="#"
-                    onClick={(e) => { e.preventDefault(); alert("Downloading reference attachment: " + selectedAssignment.title + "_Guide.pdf"); }}
-                    className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 hover:text-indigo-800 bg-indigo-50 px-2.5 py-1 rounded-md border border-indigo-200/60"
-                  >
-                    <Download className="w-3 h-3" />
-                    <span>{selectedAssignment.title}_Guide.pdf</span>
-                  </a>
-                </div>
+                {/* Reference File Download from Teacher (if uploaded) */}
+                {selectedAssignment.attachmentUrl && (
+                  <div className="pt-2 flex items-center gap-2">
+                    <span className="text-[11px] font-medium text-slate-500">Reference Guide:</span>
+                    <a
+                      href={selectedAssignment.attachmentUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 hover:text-indigo-800 bg-indigo-50 px-2.5 py-1 rounded-md border border-indigo-200/60"
+                    >
+                      <Download className="w-3 h-3" />
+                      <span>Download Attachment</span>
+                    </a>
+                  </div>
+                )}
               </div>
 
               {/* Graded Feedback Banner if already evaluated */}
@@ -576,16 +541,17 @@ export default function StudentAssignments() {
                               <span className="text-[10px] text-slate-400 font-normal shrink-0">({file.size})</span>
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
-                              <a
-                                href={file.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                onClick={(e) => { if(file.url === "#") { e.preventDefault(); alert("Opening preview for " + file.name); } }}
-                                className="p-1 text-slate-400 hover:text-brand-dark transition-colors"
-                                title="Preview / Open"
-                              >
-                                <Eye className="w-3.5 h-3.5" />
-                              </a>
+                              {file.url && file.url !== "#" && (
+                                <a
+                                  href={file.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="p-1 text-slate-400 hover:text-brand-dark transition-colors"
+                                  title="Preview / Open"
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                </a>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => handleRemoveFile(file.id)}

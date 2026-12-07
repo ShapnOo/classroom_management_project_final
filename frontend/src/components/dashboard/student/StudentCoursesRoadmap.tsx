@@ -70,7 +70,8 @@ export default function StudentCoursesRoadmap() {
   const groupedBySemester = useMemo(() => {
     const map = new Map<number, any[]>();
     for (const c of filteredCourses) {
-      const sem = Number(c.semester || 1);
+      const match = String(c.semester || "1").match(/\d+/);
+      const sem = match ? Number(match[0]) : 1;
       if (!map.has(sem)) map.set(sem, []);
       map.get(sem)!.push(c);
     }

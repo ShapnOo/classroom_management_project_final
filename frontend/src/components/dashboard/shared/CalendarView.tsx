@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useEffect } from "react";
 import { useStore } from "@/lib/store";
-import { authStorage } from "@/lib/api";
+import { api, authStorage } from "@/lib/api";
 import { ChevronLeft, ChevronRight, Clock, BookOpen, AlertCircle, Calendar as CalendarIcon, X, Filter } from "lucide-react";
 import { CLASSROOM_COLORS } from "@/lib/types";
 import { Modal } from "@/components/ui/Modal";
@@ -32,14 +32,15 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 
 export default function CalendarView({ role, teacherId, studentBatchId }: CalendarViewProps) {
   const { 
-    classrooms, courses, batches, schedules, assignments, tests, isLoading,
-    fetchClassrooms, fetchCourses, fetchBatches, fetchSchedules, fetchAssignments, fetchTests
+    classrooms, courses, batches, schedules, assignments, tests, reschedules, isLoading,
+    fetchClassrooms, fetchCourses, fetchBatches, fetchSchedules, fetchAssignments, fetchTests, fetchReschedules
   } = useStore();
   
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
   const [selectedDayEventsModal, setSelectedDayEventsModal] = useState<{ day: number; dateObj: Date; events: CalendarEvent[] } | null>(null);
   const [eventTypeFilter, setEventTypeFilter] = useState<"all" | "class" | "assignment" | "test">("all");
+  const [studentReschedules, setStudentReschedules] = useState<any[]>([]);
 
   // Fetch dynamic API data on initial render and on month change
   useEffect(() => {
@@ -49,7 +50,12 @@ export default function CalendarView({ role, teacherId, studentBatchId }: Calend
     fetchSchedules(true);
     fetchAssignments(true);
     fetchTests(true);
-  }, [currentDate]);
+    if (role === "Student") {
+      api.getStudentReschedules().then((res) => setStudentReschedules(Array.isArray(res) ? res : [])).catch(() => {});
+    } else {
+      fetchReschedules(true);
+    }
+  }, [currentDate, role]);
 
   // Filter classrooms dynamically based on role and authenticated user
   const visibleClassrooms = useMemo(() => {
@@ -146,10 +152,34 @@ export default function CalendarView({ role, teacherId, studentBatchId }: Calend
           });
         }
       });
+
+      // 4. Approved Class Reschedules
+      const activeReschedules = role === "Student" ? studentReschedules : reschedules;
+      activeReschedules
+        .filter((r: any) => (r.classroomId || r.classroom_id) === classroom.id && String(r.status || "").toLowerCase() === "approved")
+        .forEach((r: any) => {
+          const targetStr = r.newDate || r.target_date;
+          if (!targetStr) return;
+          const date = new Date(targetStr);
+          if (!isNaN(date.getTime()) && date.getFullYear() === year && date.getMonth() === month) {
+            allEvents.push({
+              id: `reschedule-${r.id}`,
+              type: "class",
+              title: "Rescheduled Class",
+              time: `${r.newStartTime || r.target_start_time || "TBA"}${r.newEndTime || r.target_end_time ? ` - ${r.newEndTime || r.target_end_time}` : ""}`,
+              dateObj: date,
+              courseName: r.courseCode || courseName,
+              batchName: r.batchName || batchName,
+              classroomId: classroom.id,
+              colorClass: "bg-amber-500",
+              details: `Room: ${r.newRoom || r.target_room || classroom.room || "TBA"}\nRescheduled from: ${r.originalDate || r.original_date || "N/A"}\nReason: ${r.reason || "Faculty schedule adjustment"}`
+            });
+          }
+        });
     });
 
     return allEvents;
-  }, [currentDate, visibleClassrooms, courses, batches, schedules, assignments, tests]);
+  }, [currentDate, visibleClassrooms, courses, batches, schedules, assignments, tests, reschedules, studentReschedules, role]);
 
   const filteredEvents = useMemo(() => {
     if (eventTypeFilter === "all") return events;
@@ -224,6 +254,7 @@ export default function CalendarView({ role, teacherId, studentBatchId }: Calend
 
         <div className="flex items-center gap-4 text-[11px] font-bold text-slate-600">
           <div className="flex items-center gap-1.5"><div className="w-2.5 h-2.5 rounded-sm bg-blue-500" /> Regular Classes</div>
+          <div className="flex items-center gap-1.5"><div className="w-2.5 h-2.5 rounded-sm bg-amber-500" /> Rescheduled</div>
           <div className="flex items-center gap-1.5"><div className="w-2.5 h-2.5 rounded-sm bg-purple-500" /> Assignments</div>
           <div className="flex items-center gap-1.5"><div className="w-2.5 h-2.5 rounded-sm bg-red-500" /> Class Tests</div>
         </div>

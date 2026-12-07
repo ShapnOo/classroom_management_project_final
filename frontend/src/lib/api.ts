@@ -743,6 +743,7 @@ export const api = {
   getStudentAnnouncements: () => request<any[]>("/student/announcements"),
   getStudentClassroomDetail: (classroomId: string) => request<any>(`/student/classrooms/${classroomId}`),
   getStudentCourses: () => request<any[]>("/student/courses"),
+  getStudentReschedules: () => request<any[]>("/student/reschedules"),
 
   // ── Reports API ──
   getStudentTranscript: (studentId: string) => request<any>(`/admin/reports/transcripts/${studentId}`),
