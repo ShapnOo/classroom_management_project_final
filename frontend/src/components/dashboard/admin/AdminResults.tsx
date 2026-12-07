@@ -18,42 +18,36 @@ type GradeBreakdown = {
   studentId: string;
   name: string;
   rollNo: string;
-  ct: number;        // out of 20
-  assignment: number; // out of 20
-  midterm: number;   // out of 30
-  final: number;     // out of 50
-  total: number;     // out of 100 (weighted)
-  attendancePct: number;
+  ct: number | null;
+  assignment: number | null;
+  midterm: number | null;
+  final: number | null;
+  total: number;
+  hasGrades: boolean;
+  attendancePct: number | null;
   grade: string;
   letterGrade: string;
 };
 
 function letterGrade(pct: number): string {
-  if (pct >= 90) return "A+";
-  if (pct >= 85) return "A";
-  if (pct >= 80) return "A-";
-  if (pct >= 75) return "B+";
-  if (pct >= 70) return "B";
-  if (pct >= 65) return "B-";
-  if (pct >= 60) return "C+";
-  if (pct >= 55) return "C";
-  if (pct >= 50) return "D";
+  if (pct >= 80) return "A+";
+  if (pct >= 75) return "A";
+  if (pct >= 70) return "A-";
+  if (pct >= 65) return "B+";
+  if (pct >= 60) return "B";
+  if (pct >= 55) return "B-";
+  if (pct >= 50) return "C+";
+  if (pct >= 45) return "C";
+  if (pct >= 40) return "D";
   return "F";
 }
 
 function gradeColor(lg: string) {
+  if (lg === "Pending") return "bg-slate-100 text-slate-500";
   if (lg.startsWith("A")) return "bg-emerald-100 text-emerald-700";
   if (lg.startsWith("B")) return "bg-blue-100 text-blue-700";
   if (lg.startsWith("C")) return "bg-amber-100 text-amber-700";
   return "bg-red-100 text-red-700";
-}
-
-// Seeded random that's stable per student
-function seededRand(seed: string, min: number, max: number) {
-  let h = 0;
-  for (let i = 0; i < seed.length; i++) h = (Math.imul(31, h) + seed.charCodeAt(i)) | 0;
-  const r = ((h >>> 0) % 1000) / 1000;
-  return Math.round(min + r * (max - min));
 }
 
 export default function AdminResults({ courseId }: AdminResultsProps) {
@@ -82,42 +76,55 @@ export default function AdminResults({ courseId }: AdminResultsProps) {
     const { classroom: cls, course, batch, session, students, tests, assignments, colors } = view;
     const totalSessions = classSessions.filter(s => s.classroomId === cls.id).length;
 
-    // Build result sheet from seeded data + grade records
+    // Build result sheet strictly from real grade & attendance records (no fabricated scores)
     const resultSheet: GradeBreakdown[] = students.map(student => {
       const studentGrades = gradeRecords.filter(r => r.classroomId === cls.id && r.studentId === student.id);
 
       // Attendance
       const attRecs = attendanceRecords.filter(r => r.classroomId === cls.id && r.studentId === student.id);
       const present = attRecs.filter(r => r.status === "present" || r.status === "late").length;
-      const attendancePct = totalSessions > 0 ? Math.round((present / totalSessions) * 100) : seededRand(student.id + "att", 65, 98);
+      const attendancePct = totalSessions > 0 && attRecs.length > 0 ? Math.round((present / totalSessions) * 100) : null;
 
-      // CT
+      // CT (out of 20)
       const ctTests = tests.filter(t => t.totalMarks <= 25);
-      const ctGrades = ctTests.map(t => {
-        const rec = studentGrades.find(r => r.testId === t.id);
-        return rec ? rec.obtainedMarks : seededRand(student.id + t.id, Math.floor(t.totalMarks * 0.5), t.totalMarks);
-      });
-      const ctTotal = ctTests.length > 0 ? Math.round(ctGrades.reduce((s, v) => s + v, 0) / ctTests.length) : seededRand(student.id + "ct", 12, 20);
-      const ctOut20 = ctTests.length > 0 ? Math.round((ctTotal / (ctTests[0]?.totalMarks ?? 20)) * 20) : ctTotal;
+      const ctGraded = ctTests
+        .map(t => {
+          const rec = studentGrades.find(r => r.testId === t.id);
+          return rec && t.totalMarks > 0 ? (rec.obtainedMarks / t.totalMarks) * 20 : null;
+        })
+        .filter((v): v is number => v !== null);
+      const ctOut20 = ctGraded.length > 0
+        ? Math.round(ctGraded.reduce((s, v) => s + v, 0) / ctGraded.length)
+        : null;
 
-      // Assignments
-      const assnGrades = assignments.map(a => {
-        const rec = studentGrades.find(r => r.assignmentId === a.id);
-        return rec ? rec.obtainedMarks : seededRand(student.id + a.id, Math.floor(a.totalMarks * 0.5), a.totalMarks);
-      });
-      const assnTotal = assignments.length > 0 ? Math.round(assnGrades.reduce((s, v) => s + v, 0) / assignments.length) : seededRand(student.id + "assn", 12, 20);
-      const assnOut20 = assignments.length > 0 ? Math.round((assnTotal / (assignments[0]?.totalMarks ?? 20)) * 20) : assnTotal;
+      // Assignments (out of 20)
+      const assnGraded = assignments
+        .map(a => {
+          const rec = studentGrades.find(r => r.assignmentId === a.id);
+          return rec && a.totalMarks > 0 ? (rec.obtainedMarks / a.totalMarks) * 20 : null;
+        })
+        .filter((v): v is number => v !== null);
+      const assnOut20 = assnGraded.length > 0
+        ? Math.round(assnGraded.reduce((s, v) => s + v, 0) / assnGraded.length)
+        : null;
 
-      // Midterm
-      const midtermTest = tests.find(t => t.totalMarks > 25);
-      const midtermGrade = midtermTest ? (studentGrades.find(r => r.testId === midtermTest.id)?.obtainedMarks ?? seededRand(student.id + "mid", 18, 30)) : seededRand(student.id + "mid", 18, 30);
-      const midtermOut30 = midtermTest ? Math.round((midtermGrade / midtermTest.totalMarks) * 30) : midtermGrade;
+      // Midterm (out of 25) & Final (out of 35)
+      const majorTests = tests.filter(t => t.totalMarks > 25);
+      const finalTest = majorTests.find(t => /final/i.test(t.title)) || majorTests[1];
+      const midtermTest = majorTests.find(t => t.id !== finalTest?.id && /mid/i.test(t.title)) || (majorTests[0]?.id !== finalTest?.id ? majorTests[0] : undefined);
 
-      // Final
-      const finalOut50 = seededRand(student.id + "fin", 25, 50);
+      const midRec = midtermTest ? studentGrades.find(r => r.testId === midtermTest.id) : undefined;
+      const midtermOut25 = midRec && midtermTest && midtermTest.totalMarks > 0
+        ? Math.round((midRec.obtainedMarks / midtermTest.totalMarks) * 25)
+        : null;
 
-      const total = ctOut20 + assnOut20 + midtermOut30 + finalOut50;
-      const totalPct = Math.round((total / 120) * 100);
+      const finalRec = finalTest ? studentGrades.find(r => r.testId === finalTest.id) : undefined;
+      const finalOut35 = finalRec && finalTest && finalTest.totalMarks > 0
+        ? Math.round((finalRec.obtainedMarks / finalTest.totalMarks) * 35)
+        : null;
+
+      const hasGrades = ctOut20 !== null || assnOut20 !== null || midtermOut25 !== null || finalOut35 !== null;
+      const total = (ctOut20 ?? 0) + (assnOut20 ?? 0) + (midtermOut25 ?? 0) + (finalOut35 ?? 0);
 
       return {
         studentId: student.id,
@@ -125,12 +132,13 @@ export default function AdminResults({ courseId }: AdminResultsProps) {
         rollNo: student.rollNo,
         ct: ctOut20,
         assignment: assnOut20,
-        midterm: midtermOut30,
-        final: finalOut50,
+        midterm: midtermOut25,
+        final: finalOut35,
         total,
+        hasGrades,
         attendancePct,
-        grade: String(totalPct),
-        letterGrade: letterGrade(totalPct),
+        grade: hasGrades ? String(total) : "—",
+        letterGrade: hasGrades ? letterGrade(total) : "Pending",
       };
     });
 
@@ -139,12 +147,15 @@ export default function AdminResults({ courseId }: AdminResultsProps) {
       s.rollNo.toLowerCase().includes(search.toLowerCase())
     );
 
-    const avgTotal = Math.round(resultSheet.reduce((s, r) => s + r.total, 0) / (resultSheet.length || 1));
-    const passed = resultSheet.filter(r => r.letterGrade !== "F").length;
-    const highest = Math.max(...resultSheet.map(r => r.total), 0);
+    const gradedResults = resultSheet.filter(r => r.hasGrades);
+    const avgTotal = gradedResults.length > 0
+      ? Math.round(gradedResults.reduce((s, r) => s + r.total, 0) / gradedResults.length)
+      : 0;
+    const passed = gradedResults.filter(r => r.letterGrade !== "F").length;
+    const highest = gradedResults.length > 0 ? Math.max(...gradedResults.map(r => r.total)) : 0;
     const gradeDistribution = ["A+","A","A-","B+","B","B-","C+","C","D","F"].map(g => ({
       grade: g,
-      count: resultSheet.filter(r => r.letterGrade === g).length
+      count: gradedResults.filter(r => r.letterGrade === g).length
     })).filter(g => g.count > 0);
 
     return (
@@ -168,9 +179,9 @@ export default function AdminResults({ courseId }: AdminResultsProps) {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {[
             { label: "Enrolled Students", value: students.length, icon: Users, color: "text-slate-700", bg: "bg-slate-50" },
-            { label: "Class Average", value: `${avgTotal}/120`, icon: TrendingUp, color: "text-blue-700", bg: "bg-blue-50" },
-            { label: "Pass Rate", value: `${Math.round((passed / (students.length || 1)) * 100)}%`, icon: CheckCircle2, color: "text-emerald-700", bg: "bg-emerald-50" },
-            { label: "Highest Score", value: String(highest), icon: Star, color: "text-amber-700", bg: "bg-amber-50" },
+            { label: "Class Average", value: gradedResults.length > 0 ? `${avgTotal}/100` : "—", icon: TrendingUp, color: "text-blue-700", bg: "bg-blue-50" },
+            { label: "Pass Rate", value: gradedResults.length > 0 ? `${Math.round((passed / gradedResults.length) * 100)}%` : "—", icon: CheckCircle2, color: "text-emerald-700", bg: "bg-emerald-50" },
+            { label: "Highest Score", value: gradedResults.length > 0 ? String(highest) : "—", icon: Star, color: "text-amber-700", bg: "bg-amber-50" },
           ].map((stat, i) => (
             <div key={i} className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex items-center gap-3">
               <div className={`p-2.5 rounded-xl ${stat.bg}`}><stat.icon className={`w-4 h-4 ${stat.color}`} /></div>
@@ -219,9 +230,9 @@ export default function AdminResults({ courseId }: AdminResultsProps) {
                   <th className="px-4 py-2.5">Student</th>
                   <th className="px-4 py-2.5 text-center">CT (20)</th>
                   <th className="px-4 py-2.5 text-center">Assign (20)</th>
-                  <th className="px-4 py-2.5 text-center">Mid (30)</th>
-                  <th className="px-4 py-2.5 text-center">Final (50)</th>
-                  <th className="px-4 py-2.5 text-center font-bold">Total (120)</th>
+                  <th className="px-4 py-2.5 text-center">Mid (25)</th>
+                  <th className="px-4 py-2.5 text-center">Final (35)</th>
+                  <th className="px-4 py-2.5 text-center font-bold">Total (100)</th>
                   <th className="px-4 py-2.5 text-center">Grade</th>
                 </tr>
               </thead>
@@ -233,11 +244,11 @@ export default function AdminResults({ courseId }: AdminResultsProps) {
                       <p className="font-semibold text-slate-900">{s.name}</p>
                       <p className="text-[10px] text-slate-400 font-medium">{s.rollNo}</p>
                     </td>
-                    <td className="px-4 py-3 text-center text-slate-700 font-medium">{s.ct}</td>
-                    <td className="px-4 py-3 text-center text-slate-700 font-medium">{s.assignment}</td>
-                    <td className="px-4 py-3 text-center text-slate-700 font-medium">{s.midterm}</td>
-                    <td className="px-4 py-3 text-center text-slate-700 font-medium">{s.final}</td>
-                    <td className="px-4 py-3 text-center font-bold text-slate-900">{s.total}</td>
+                    <td className="px-4 py-3 text-center text-slate-700 font-medium">{s.ct ?? "—"}</td>
+                    <td className="px-4 py-3 text-center text-slate-700 font-medium">{s.assignment ?? "—"}</td>
+                    <td className="px-4 py-3 text-center text-slate-700 font-medium">{s.midterm ?? "—"}</td>
+                    <td className="px-4 py-3 text-center text-slate-700 font-medium">{s.final ?? "—"}</td>
+                    <td className="px-4 py-3 text-center font-bold text-slate-900">{s.hasGrades ? s.total : "—"}</td>
                     <td className="px-4 py-3 text-center">
                       <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${gradeColor(s.letterGrade)}`}>
                         {s.letterGrade}

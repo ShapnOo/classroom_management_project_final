@@ -18,7 +18,7 @@ import {
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useStore } from "@/lib/store";
-import { api } from "@/lib/api";
+import { api, resolveFileUrl } from "@/lib/api";
 import { useGradingData, initials, formatDisplayDate } from "@/components/dashboard/shared/useGradingData";
 import ModalDialog from "@/components/ui/ModalDialog";
 import AssignmentPdfGradingStudio from "@/components/dashboard/teacher/AssignmentPdfGradingStudio";
@@ -315,14 +315,13 @@ export default function TeacherAssignmentEvaluate({ courseId = "", assignmentId 
                 const entry = draft[student.id];
                 const graded = !!entry?.marks;
                 const submission = submissionsMap[student.id];
-                const isUml =
-                  assignment.title?.toLowerCase().includes("uml") ||
-                  assignment.title?.toLowerCase().includes("library") ||
-                  assignment.id === "b218413b-280f-4889-a201-995b28d6174a";
-                const pdfName = isUml
-                  ? `${student.rollNo}_UML_Diagram_Library_System.pdf`
-                  : `${student.rollNo}_Solution.pdf`;
-                const pdfUrl = "/assignment_mockup.pdf";
+                const attachments: Array<{ name?: string; size?: string; url?: string }> = Array.isArray(submission?.attachment_urls)
+                  ? submission.attachment_urls
+                  : [];
+                const primaryAtt = attachments.find((a) => a.name?.toLowerCase().endsWith(".pdf")) || attachments[0];
+                const rawUrl = primaryAtt?.url && !primaryAtt.url.startsWith("#") ? primaryAtt.url : "";
+                const pdfUrl = resolveFileUrl(rawUrl);
+                const pdfName = primaryAtt?.name || (submission ? "Written / Link Submission" : "No file submitted");
 
                 return (
                   <tr key={student.id} className="hover:bg-slate-50/60 transition-colors group">
@@ -345,7 +344,9 @@ export default function TeacherAssignmentEvaluate({ courseId = "", assignmentId 
                     {/* 2. PDF Document Preview / Badge */}
                     <td className="px-4 py-2.5">
                       <div className="flex items-center gap-2 min-w-[210px] max-w-[270px]">
-                        <div className="w-6 h-6 rounded-md bg-rose-50 border border-rose-200/80 flex items-center justify-center text-rose-600 shrink-0">
+                        <div className={`w-6 h-6 rounded-md border flex items-center justify-center shrink-0 ${
+                          submission ? "bg-rose-50 border-rose-200/80 text-rose-600" : "bg-slate-50 border-slate-200 text-slate-400"
+                        }`}>
                           <FileText className="w-3.5 h-3.5" />
                         </div>
                         <div className="min-w-0 flex-1 overflow-hidden">
@@ -358,19 +359,23 @@ export default function TeacherAssignmentEvaluate({ courseId = "", assignmentId 
                             {pdfName}
                           </button>
                           <span className="text-[10px] text-slate-400 block font-sans truncate">
-                            4 Pages • 828 KB • PDF
+                            {submission
+                              ? `${primaryAtt?.size || "Document"} • Submitted ${submission.submitted_at ? formatDisplayDate(submission.submitted_at) : ""}`
+                              : "Awaiting student upload"}
                           </span>
                         </div>
-                        <a
-                          href={pdfUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors shrink-0"
-                          title="Open PDF in new tab"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <Download className="w-3.5 h-3.5" />
-                        </a>
+                        {pdfUrl && (
+                          <a
+                            href={pdfUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors shrink-0"
+                            title="Open submitted file in new tab"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                          </a>
+                        )}
                       </div>
                     </td>
                     

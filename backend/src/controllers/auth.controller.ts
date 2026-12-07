@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { pool } from "../config/db.js";
 import { generateToken, AuthenticatedRequest } from "../middleware/auth.js";
 import { sendSuccess, sendError } from "../utils/response.js";
+import { hashPassword, verifyPassword } from "../utils/password.js";
 
 /**
  * Login endpoint supporting Admin, Teacher, and Student demo accounts
@@ -25,11 +26,16 @@ export const login = async (req: Request, res: Response) => {
 
     const user = rows[0];
 
-    // Password validation against stored credential hash
-    const isValid = user.password_hash === password;
+    // Verify password against bcrypt hash (with transparent legacy plaintext upgrade)
+    const { valid: isValid, needsRehash } = await verifyPassword(password, user.password_hash);
 
     if (!isValid) {
       return sendError(res, "Invalid password credentials.", 401);
+    }
+
+    if (needsRehash) {
+      const upgradedHash = await hashPassword(password);
+      await pool.query("UPDATE users SET password_hash = $1 WHERE id = $2", [upgradedHash, user.id]);
     }
 
     // Get additional role metadata
@@ -136,15 +142,16 @@ export const changePassword = async (req: AuthenticatedRequest, res: Response) =
     }
 
     const user = rows[0];
-    const validCurrent = user.password_hash === currentPassword;
+    const { valid: validCurrent } = await verifyPassword(currentPassword, user.password_hash);
 
     if (!validCurrent) {
       return sendError(res, "Current password is incorrect.", 400);
     }
 
+    const nextHash = await hashPassword(String(newPassword).trim());
     await pool.query(
       "UPDATE users SET password_hash = $1 WHERE id = $2",
-      [String(newPassword).trim(), user.id]
+      [nextHash, user.id]
     );
 
     return sendSuccess(res, { updated: true }, "Password changed successfully.");

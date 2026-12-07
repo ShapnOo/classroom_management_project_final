@@ -34,13 +34,18 @@ export default function StudentClassroomDetail() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [activeTab, setActiveTab] = useState<DetailTab>("timeline");
+  const [liveState, setLiveState] = useState<any | null>(null);
+  const [pinInput, setPinInput] = useState("");
+  const [checkinMsg, setCheckinMsg] = useState<string | null>(null);
+  const [checkinErr, setCheckinErr] = useState<string | null>(null);
+  const [checkingIn, setCheckingIn] = useState(false);
 
   const apiBase = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001/api").replace(
     /\/api\/?$/,
     ""
   );
 
-  useEffect(() => {
+  const loadDetail = () => {
     if (!classroomId) return;
     setLoading(true);
     setError("");
@@ -49,7 +54,52 @@ export default function StudentClassroomDetail() {
       .then((res) => setData(res))
       .catch((err: any) => setError(err?.message || "Failed to load classroom details"))
       .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    loadDetail();
   }, [classroomId]);
+
+  useEffect(() => {
+    if (!classroomId) return;
+    let active = true;
+    const pollLive = () => {
+      api.getStudentClassroomLiveState(classroomId)
+        .then((res) => { if (active) setLiveState(res); })
+        .catch(() => {});
+    };
+    pollLive();
+    const timer = setInterval(pollLive, 6000);
+    return () => { active = false; clearInterval(timer); };
+  }, [classroomId]);
+
+  const handlePinCheckin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pinInput.trim()) return;
+    setCheckingIn(true);
+    setCheckinErr(null);
+    setCheckinMsg(null);
+    try {
+      const res = await api.studentPinCheckin(classroomId, pinInput.trim());
+      setCheckinMsg(`Marked Present for "${res.topic}"!`);
+      setPinInput("");
+      const updated = await api.getStudentClassroomLiveState(classroomId);
+      setLiveState(updated);
+      loadDetail();
+    } catch (err: any) {
+      setCheckinErr(err?.message || "Invalid check-in PIN.");
+    } finally {
+      setCheckingIn(false);
+    }
+  };
+
+  const handleStudentVote = async (pollId: string, optionKey: "A" | "B" | "C" | "D") => {
+    try {
+      await api.submitStudentPollVote(pollId, optionKey);
+      const updated = await api.getStudentClassroomLiveState(classroomId);
+      setLiveState(updated);
+    } catch {}
+  };
 
   if (loading) {
     return (
@@ -224,6 +274,100 @@ export default function StudentClassroomDetail() {
             </Link>
           </div>
         )}
+
+        {/* Two-Way Live Classroom Sync Panel (PIN Attendance + Live Poll + Slide Telemetry) */}
+        {(liveState?.checkinOpen || liveState?.activePoll || liveState?.liveSlide) && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-1">
+            {liveState.checkinOpen && (
+              <div className="rounded-xl bg-slate-900 text-white p-4 border border-slate-800 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+                    Live Check-In Open
+                  </span>
+                  {liveState.liveSlide && (
+                    <span className="text-[10px] font-mono text-indigo-300 bg-indigo-950 px-2 py-0.5 rounded border border-indigo-800">
+                      Instructor on Slide {liveState.liveSlide.lastSlide}/{liveState.liveSlide.totalSlides}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs font-semibold text-slate-200">
+                  {liveState.checkinTopic || "Active Lecture Session"}
+                </p>
+                {liveState.alreadyCheckedIn ? (
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-xs font-bold">
+                    <CheckCircle2 className="w-4 h-4" /> Checked in as Present!
+                  </div>
+                ) : (
+                  <form onSubmit={handlePinCheckin} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      maxLength={6}
+                      value={pinInput}
+                      onChange={(e) => setPinInput(e.target.value)}
+                      placeholder="Enter 6-digit PIN"
+                      className="flex-1 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white text-xs font-mono tracking-widest focus:outline-none focus:border-emerald-400"
+                    />
+                    <button
+                      type="submit"
+                      disabled={checkingIn || pinInput.trim().length < 4}
+                      className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs disabled:opacity-50"
+                    >
+                      {checkingIn ? "Checking..." : "Mark Present"}
+                    </button>
+                  </form>
+                )}
+                {checkinMsg && <p className="text-[11px] text-emerald-300 font-semibold">{checkinMsg}</p>}
+                {checkinErr && <p className="text-[11px] text-rose-300 font-semibold">{checkinErr}</p>}
+              </div>
+            )}
+
+            {liveState.activePoll && (
+              <div className="rounded-xl bg-indigo-50/70 border border-indigo-200 p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-700">
+                    Live Concept Pulse Poll
+                  </span>
+                  <span className="text-[10px] font-bold text-indigo-600">
+                    {liveState.activePoll.votes?.total || 0} votes
+                  </span>
+                </div>
+                <p className="text-xs font-bold text-slate-900">{liveState.activePoll.question}</p>
+                <div className="space-y-1.5">
+                  {(liveState.activePoll.options || []).map((opt: any) => {
+                    const count = liveState.activePoll.votes?.[opt.key] || 0;
+                    const total = liveState.activePoll.votes?.total || 0;
+                    const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+                    const isMine = liveState.activePoll.myVote === opt.key;
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        onClick={() => handleStudentVote(liveState.activePoll.id, opt.key)}
+                        className={`w-full relative overflow-hidden text-left px-2.5 py-1.5 rounded-lg border text-xs transition-all cursor-pointer ${
+                          isMine
+                            ? "border-indigo-600 bg-white ring-1 ring-indigo-600"
+                            : "border-indigo-200 bg-white/80 hover:border-indigo-400"
+                        }`}
+                      >
+                        <div className="absolute inset-y-0 left-0 bg-indigo-100/80 transition-all" style={{ width: `${pct}%` }} />
+                        <div className="relative flex items-center justify-between gap-2">
+                          <span className="font-medium text-slate-800 truncate">
+                            <strong className="text-indigo-700 mr-1">{opt.key}.</strong>
+                            {opt.label}
+                          </span>
+                          <span className="text-[10px] font-mono font-bold text-indigo-800 shrink-0">
+                            {isMine ? "✓ " : ""}{pct}%
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Tabs */}
@@ -298,6 +442,14 @@ export default function StudentClassroomDetail() {
                       <h3 className="text-xs font-bold text-slate-900">
                         {s.topic_covered || "Lecture Session"}
                       </h3>
+                      {s.slide_summary && (
+                        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-indigo-50/90 border border-indigo-200/80 text-[10.5px] font-semibold text-indigo-800">
+                          <Sparkles className="w-3 h-3 text-indigo-600" />
+                          <span>
+                            Lecture Digest: {s.slide_summary.materialTitle || "Slides"} • Reached Slide {s.slide_summary.slideNum || 1}/{s.slide_summary.totalSlides || 20}
+                          </span>
+                        </div>
+                      )}
                       {s.notes && <p className="text-xs text-slate-600 leading-relaxed">{s.notes}</p>}
                     </div>
                   </div>

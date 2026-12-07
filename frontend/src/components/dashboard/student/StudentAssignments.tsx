@@ -23,7 +23,6 @@ import {
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useStore } from "@/lib/store";
 import { api } from "@/lib/api";
-import { CURRENT_STUDENT_BATCH_ID } from "@/lib/seedData";
 
 interface AttachedFile {
   id: string;
@@ -50,6 +49,7 @@ export default function StudentAssignments() {
   const [remoteAssignments, setRemoteAssignments] = useState<any[]>([]);
   const [remoteLoaded, setRemoteLoaded] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -129,15 +129,7 @@ export default function StudentAssignments() {
       if (existing.attachment_urls && Array.isArray(existing.attachment_urls)) {
         setAttachedFiles(existing.attachment_urls);
       } else {
-        setAttachedFiles([
-          {
-            id: "att-1",
-            name: `${assignment.title.replace(/\s+/g, "_")}_Solution.pdf`,
-            size: "2.4 MB",
-            type: "application/pdf",
-            url: "#"
-          }
-        ]);
+        setAttachedFiles([]);
       }
     } else {
       setSubmissionText("");
@@ -148,6 +140,7 @@ export default function StudentAssignments() {
 
   const handleFileUpload = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
+    setSubmitError(null);
 
     const uploadedList: AttachedFile[] = [];
     for (let i = 0; i < files.length; i++) {
@@ -159,20 +152,16 @@ export default function StudentAssignments() {
           name: res.originalName || file.name,
           size: res.fileSize || (file.size / (1024 * 1024)).toFixed(2) + " MB",
           type: res.fileType || file.type || "application/octet-stream",
-          url: res.relativeUrl || res.fileUrl || URL.createObjectURL(file),
+          url: res.relativeUrl || res.fileUrl,
         });
-      } catch {
-        uploadedList.push({
-          id: `file-${Date.now()}-${i}`,
-          name: file.name,
-          size: (file.size / (1024 * 1024)).toFixed(2) + " MB",
-          type: file.type || "application/octet-stream",
-          url: URL.createObjectURL(file),
-        });
+      } catch (err: any) {
+        setSubmitError(err?.message || `Failed to upload "${file.name}". Please retry.`);
       }
     }
 
-    setAttachedFiles((prev) => [...prev, ...uploadedList]);
+    if (uploadedList.length > 0) {
+      setAttachedFiles((prev) => [...prev, ...uploadedList]);
+    }
   };
 
   const handleRemoveFile = (id: string) => {
@@ -182,9 +171,10 @@ export default function StudentAssignments() {
   const handleSubmitAssignment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedAssignment) return;
+    setSubmitError(null);
 
     if (attachedFiles.length === 0 && !submissionText.trim() && !githubUrl.trim()) {
-      alert("Please upload at least one document file or provide a written submission / link.");
+      setSubmitError("Please upload at least one document file or provide a written submission / link.");
       return;
     }
 
@@ -217,7 +207,7 @@ export default function StudentAssignments() {
         setSelectedAssignment(null);
       }, 1400);
     } catch (err: any) {
-      alert("Failed to submit assignment: " + err.message);
+      setSubmitError(err?.message ? `Failed to submit assignment: ${err.message}` : "Failed to submit assignment.");
       setIsSubmitting(false);
     }
   };
@@ -598,6 +588,12 @@ export default function StudentAssignments() {
                     className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-brand-dark/20 focus:border-brand-dark focus:outline-none placeholder:text-slate-400"
                   />
                 </div>
+
+                {submitError && (
+                  <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+                    {submitError}
+                  </div>
+                )}
 
                 {/* Footer Buttons */}
                 <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">

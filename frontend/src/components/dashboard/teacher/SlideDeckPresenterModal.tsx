@@ -44,7 +44,7 @@ import {
   Palette,
   SquarePen,
 } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, resolveFileUrl } from "@/lib/api";
 import PdfCanvasViewer from "@/components/ui/PdfCanvasViewer";
 import { parsePptx } from "@/lib/pptxParser";
 
@@ -164,10 +164,10 @@ export default function SlideDeckPresenterModal({
   isOpen,
   onClose,
   material,
-  courseTitle = "Database Management Systems",
-  courseCode = "CSE-305",
-  batchName = "Spring 2026 - A",
-  teacherName = "Prof. Dr. Shamim Al Mamun",
+  courseTitle = "Course Deck",
+  courseCode = "COURSE",
+  batchName = "Batch",
+  teacherName = "Faculty Member",
   classroomId,
   initialSlide,
   readOnly = false,
@@ -215,12 +215,10 @@ export default function SlideDeckPresenterModal({
   };
 
   const pdfTargetUrl =
-    resolveTargetUrl(rawPdfUrl) ||
-    (fileNameLower.includes("uml") || titleLower.includes("uml")
-      ? "/UML Diagram - Library System.pdf"
-      : fileNameLower.endsWith(".pdf") && material?.fileName
-      ? `/uploads/${material.fileName}`
-      : "/assignment_mockup.pdf");
+    resolveFileUrl(rawPdfUrl) ||
+    (fileNameLower.endsWith(".pdf") && material?.fileName
+      ? resolveFileUrl(`/uploads/${material.fileName}`)
+      : "");
 
   const [dynamicSlides, setDynamicSlides] = useState<SlideData[] | null>(material?.parsedSlides || null);
   const [isParsingPptx, setIsParsingPptx] = useState<boolean>(false);
@@ -338,6 +336,30 @@ export default function SlideDeckPresenterModal({
   useEffect(() => {
     redrawCanvas();
   }, [redrawCanvas]);
+
+  // Load persisted whiteboard/slide annotations from PostgreSQL
+  useEffect(() => {
+    if (!isOpen || !material?.id) return;
+    let mounted = true;
+    api.getSlideAnnotations(material.id)
+      .then((res) => {
+        if (mounted && res?.drawings && typeof res.drawings === "object") {
+          setSlideDrawings(res.drawings);
+        }
+      })
+      .catch(() => {});
+    return () => { mounted = false; };
+  }, [isOpen, material?.id]);
+
+  // Debounced save of slide annotations to PostgreSQL
+  useEffect(() => {
+    if (!isOpen || readOnly || !material?.id) return;
+    if (Object.keys(slideDrawings).length === 0) return;
+    const timer = setTimeout(() => {
+      api.saveSlideAnnotations(material.id, { classroomId, drawings: slideDrawings }).catch(() => {});
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [isOpen, readOnly, material?.id, classroomId, slideDrawings]);
 
   // Handle Canvas Resize
   useEffect(() => {

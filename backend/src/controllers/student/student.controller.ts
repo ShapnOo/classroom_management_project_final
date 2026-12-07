@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { pool } from "../../config/db.js";
 import { sendSuccess, sendError } from "../../utils/response.js";
 import type { AuthenticatedRequest } from "../../middleware/auth.js";
+import { computeTranscriptCode } from "../public/verify.controller.js";
 import crypto from "crypto";
 
 /**
@@ -707,6 +708,7 @@ export const getStudentResults = async (req: Request, res: Response) => {
         cgpa,
         totalCreditsCompleted: totalCredits,
         totalCoursesCompleted: transcripts.length,
+        verificationCode: computeTranscriptCode(student.roll_no),
       },
       "Student academic results and transcript retrieved successfully"
     );

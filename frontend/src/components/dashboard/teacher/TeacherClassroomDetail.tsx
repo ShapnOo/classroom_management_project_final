@@ -680,7 +680,8 @@ export default function TeacherClassroomDetail({ classroomId }: TeacherClassroom
         setConfirmDialog((prev) => ({ ...prev, isOpen: false }));
         const newSessionId = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
-        // 1. Add Class Session record first so FK exists in PostgreSQL
+        // 1. Add Class Session record with Post-Class Lecture Digest metadata
+        const matchedTopicForDigest = courseSyllabus.find((t) => t.topic.toLowerCase() === finalTopic.toLowerCase()) || currentTopic;
         const savedSessionId = await addClassSession({
           id: newSessionId,
           classroomId: cls.id,
@@ -689,6 +690,12 @@ export default function TeacherClassroomDetail({ classroomId }: TeacherClassroom
           notes: sessionNotes || "",
           duration: sessionDuration,
           conductedAt: new Date().toISOString(),
+          slideSummary: matchedTopicForDigest ? {
+            materialId: matchedTopicForDigest.materialId,
+            materialTitle: matchedTopicForDigest.materialTitle || matchedTopicForDigest.materialFileName || matchedTopicForDigest.topic,
+            slideNum: matchedTopicForDigest.completedSlides ? Math.max(1, matchedTopicForDigest.completedSlides) : 1,
+            totalSlides: matchedTopicForDigest.totalSlides || 20,
+          } : undefined,
         });
 
         // 2. Save Attendance Records for all enrolled students

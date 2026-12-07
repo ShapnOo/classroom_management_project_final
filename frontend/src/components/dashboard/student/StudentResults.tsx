@@ -17,6 +17,7 @@ import {
   Sparkles
 } from "lucide-react";
 import { useState, useEffect, useMemo } from "react";
+import Link from "next/link";
 import {
   ResponsiveContainer,
   AreaChart,
@@ -40,6 +41,7 @@ export default function StudentResults() {
     cgpa: number;
     totalCreditsCompleted: number;
     totalCoursesCompleted: number;
+    verificationCode?: string;
   } | null>(null);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
@@ -421,36 +423,36 @@ export default function StudentResults() {
                       </div>
                     </td>
                     <td className="py-3 px-3 text-center font-bold text-slate-700">
-                      {t.course_credits || 3}
+                      {t.course_credits ?? 3}
                     </td>
                     <td className="py-3 px-3 text-center text-slate-700 font-medium bg-slate-50/30">
-                      {t.ct_mark || 13}
+                      {t.ct_mark ?? 0}
                     </td>
                     <td className="py-3 px-3 text-center text-slate-700 font-medium bg-slate-50/30">
-                      {t.assn_mark || 8}
+                      {t.assn_mark ?? 0}
                     </td>
                     <td className="py-3 px-3 text-center text-slate-700 font-medium bg-slate-50/30">
-                      {t.proj_mark || 13}
+                      {t.proj_mark ?? 0}
                     </td>
                     <td className="py-3 px-3 text-center text-slate-700 font-medium bg-slate-50/30">
-                      {t.att_mark || 9}
+                      {t.att_mark ?? 0}
                     </td>
                     <td className="py-3 px-3 text-center text-slate-700 font-medium bg-slate-50/30">
-                      {t.midterm_mark || 17}
+                      {t.midterm_mark ?? 0}
                     </td>
                     <td className="py-3 px-3 text-center text-slate-700 font-medium bg-slate-50/30">
-                      {t.final_exam_mark || 26}
+                      {t.final_exam_mark ?? 0}
                     </td>
                     <td className="py-3 px-3 text-center font-extrabold text-slate-900 bg-emerald-50/30">
-                      {t.total_score || 86}
+                      {t.total_score ?? 0}
                     </td>
                     <td className="py-3 px-3 text-center">
-                      <span className={`inline-block text-[11px] font-bold px-2 py-0.5 rounded border ${getGradeBadge(t.letter_grade || "A")}`}>
-                        {t.letter_grade || "A"}
+                      <span className={`inline-block text-[11px] font-bold px-2 py-0.5 rounded border ${getGradeBadge(t.letter_grade || "F")}`}>
+                        {t.letter_grade || "F"}
                       </span>
                     </td>
                     <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">
-                      {Number(t.grade_point || 3.75).toFixed(2)}
+                      {Number(t.grade_point ?? 0).toFixed(2)}
                     </td>
                   </tr>
                 ))
@@ -482,6 +484,30 @@ export default function StudentResults() {
           <strong> Semester Final Examination (30%)</strong> totaling 100%.
         </p>
       </div>
+
+      {/* ── Cryptographic Verification Seal (Printable & Shareable) ─────────── */}
+      {resultsData?.verificationCode && (
+        <div className="bg-white rounded-xl border border-emerald-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-5 h-5 text-emerald-700" />
+            </div>
+            <div>
+              <p className="text-xs font-bold text-slate-900">Official Cryptographic Transcript Seal</p>
+              <p className="text-[11px] text-slate-500 font-mono">
+                Verification Code: <strong className="text-emerald-700">{resultsData.verificationCode}</strong>
+              </p>
+            </div>
+          </div>
+          <Link
+            href={`/verify/transcript/${encodeURIComponent(resultsData.verificationCode)}`}
+            target="_blank"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold print:hidden w-fit"
+          >
+            <ShieldCheck className="w-3.5 h-3.5" /> Verify Public Record
+          </Link>
+        </div>
+      )}
 
     </div>
   );

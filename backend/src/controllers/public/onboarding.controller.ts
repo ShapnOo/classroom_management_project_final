@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { pool } from "../../config/db.js";
 import { sendSuccess, sendError } from "../../utils/response.js";
+import { hashPassword } from "../../utils/password.js";
 import crypto from "crypto";
 
 const genId = () => crypto.randomBytes(16).toString("hex");
@@ -233,11 +234,12 @@ export const submitStudentOnboarding = async (req: Request, res: Response) => {
 
     const student = studentRows[0];
 
-    // If password provided, update user credentials
+    // If password provided, update user credentials with bcrypt hash
     if (password && typeof password === "string" && password.trim().length >= 6) {
+      const hashed = await hashPassword(password.trim());
       await pool.query(
         `UPDATE users SET password_hash = $1 WHERE id = $2 OR LOWER(email) = LOWER($3)`,
-        [password.trim(), student.id, student.email]
+        [hashed, student.id, student.email]
       );
     }
 

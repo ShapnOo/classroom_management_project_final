@@ -152,13 +152,59 @@ export default function LiveClassroomWorkspace({
   const [liveNotes, setLiveNotes] = useState("");
   const [notesCopied, setNotesCopied] = useState(false);
 
+  // Live PIN Self Check-In & DB-Synced Poll state
+  const [checkinPin, setCheckinPin] = useState<{ pinCode: string; expiresAt: string; topic: string } | null>(null);
+  const [checkedInCount, setCheckedInCount] = useState(0);
+  const [generatingPin, setGeneratingPin] = useState(false);
+
   // Quick Pulse Poll inside Live Class
   const [pollQuestion, setPollQuestion] = useState(QUICK_POLL_DEFAULTS[0].question);
   const [pollOptions, setPollOptions] = useState(QUICK_POLL_DEFAULTS[0].options);
   const [pollActive, setPollActive] = useState(false);
-  const [pollTimeLeft, setPollTimeLeft] = useState(30);
+  const [pollTimeLeft, setPollTimeLeft] = useState(120);
   const [pollVotes, setPollVotes] = useState({ A: 0, B: 0, C: 0, D: 0, total: 0 });
   const [pollPublished, setPollPublished] = useState(false);
+
+  const refreshLiveState = async () => {
+    try {
+      const live = await api.getTeacherLiveState(classroomId);
+      if (live.activePin) {
+        setCheckinPin({
+          pinCode: live.activePin.pinCode,
+          expiresAt: live.activePin.expiresAt,
+          topic: live.activePin.topic,
+        });
+      }
+      if (Array.isArray(live.checkedInStudentIds) && live.checkedInStudentIds.length > 0) {
+        setCheckedInCount(live.checkedInStudentIds.length);
+        onUpdateAttendanceMap((prev) => {
+          const next = { ...prev };
+          live.checkedInStudentIds.forEach((sid) => {
+            next[sid] = "present";
+          });
+          return next;
+        });
+      }
+      if (live.activePoll) {
+        setPollVotes(live.activePoll.votes);
+        if (live.activePoll.isActive) {
+          setPollQuestion(live.activePoll.question);
+          if (Array.isArray(live.activePoll.options)) setPollOptions(live.activePoll.options);
+          setPollActive(true);
+        }
+      }
+    } catch {}
+  };
+
+  useEffect(() => {
+    refreshLiveState();
+  }, [classroomId]);
+
+  useEffect(() => {
+    if (!checkinPin && !pollActive) return;
+    const id = setInterval(refreshLiveState, 4000);
+    return () => clearInterval(id);
+  }, [classroomId, Boolean(checkinPin), pollActive]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -304,11 +350,33 @@ export default function LiveClassroomWorkspace({
     });
   };
 
-  const handleLaunchPoll = () => {
+  const handleGeneratePin = async () => {
+    setGeneratingPin(true);
+    try {
+      const res = await api.generateCheckinPin(classroomId, currentTopic?.topic || `${courseCode} Live Lecture`, 15);
+      setCheckinPin({ pinCode: res.pinCode, expiresAt: res.expiresAt, topic: res.topic });
+      setIsSessionRunning(true);
+    } catch (err) {
+      console.warn("Could not generate check-in PIN:", err);
+    } finally {
+      setGeneratingPin(false);
+    }
+  };
+
+  const handleLaunchPoll = async () => {
     setPollVotes({ A: 0, B: 0, C: 0, D: 0, total: 0 });
-    setPollTimeLeft(30);
+    setPollTimeLeft(120);
     setPollActive(true);
     setPollPublished(false);
+    try {
+      await api.launchLivePoll(classroomId, {
+        question: pollQuestion,
+        options: pollOptions,
+        durationSeconds: 120,
+      });
+    } catch (err) {
+      console.warn("Could not broadcast live poll:", err);
+    }
   };
 
   const handleVoteOption = (key: "A" | "B" | "C" | "D") => {
@@ -452,6 +520,25 @@ export default function LiveClassroomWorkspace({
                 <Check className="w-3.5 h-3.5" /> Finish Topic
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={handleGeneratePin}
+              disabled={generatingPin}
+              className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                checkinPin
+                  ? "bg-emerald-500/20 border-emerald-400/50 text-emerald-200 hover:bg-emerald-500/30"
+                  : "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200"
+              }`}
+              title="Generate rotating 6-digit self-attendance PIN for students"
+            >
+              <ClipboardCheck className="w-3.5 h-3.5 text-emerald-400" />
+              {checkinPin ? (
+                <span className="font-mono tracking-wider">PIN: {checkinPin.pinCode} ({checkedInCount})</span>
+              ) : (
+                <span>{generatingPin ? "Generating..." : "Open PIN Check-In"}</span>
+              )}
+            </button>
 
             <button
               type="button"
@@ -1203,7 +1290,7 @@ export default function LiveClassroomWorkspace({
                   className="flex-1 py-1.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Play className="w-3 h-3" />
-                  {pollActive ? "Restart 30s" : "Start 30s Check"}
+                  {pollActive ? "Relaunch Live Poll" : "Broadcast 2m Live Poll"}
                 </button>
                 <button
                   type="button"

@@ -37,19 +37,41 @@ import TeacherReschedulesList from "./TeacherReschedulesList";
 
 export default function TeacherDashboard() {
   const [dashboardData, setDashboardData] = useState<TeacherDashboardData | null>(null);
+  const [atRiskData, setAtRiskData] = useState<Awaited<ReturnType<typeof api.getTeacherAtRiskRadar>> | null>(null);
+  const [warningSentKey, setWarningSentKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Single consolidated Teacher Dashboard API call
-    api.getTeacherDashboard()
-      .then(data => {
-        setDashboardData(data);
-      })
-      .catch(err => {
-        console.warn("Could not load backend teacher dashboard API:", err);
+    // Consolidated Teacher Dashboard + 75% Early-Warning Radar calls
+    Promise.allSettled([
+      api.getTeacherDashboard(),
+      api.getTeacherAtRiskRadar(),
+    ])
+      .then(([dashRes, riskRes]) => {
+        if (dashRes.status === "fulfilled") setDashboardData(dashRes.value);
+        if (riskRes.status === "fulfilled") setAtRiskData(riskRes.value);
       })
       .finally(() => setLoading(false));
   }, []);
+
+  const handleSendAttendanceWarning = async (item: NonNullable<typeof atRiskData>["students"][number]) => {
+    try {
+      await api.createAnnouncement({
+        title: `Attendance Eligibility Alert — ${item.courseCode}`,
+        content: `Reminder: Students in ${item.courseCode} (${item.batchName}) below 75% attendance must attend upcoming classes and consult the course teacher to remain eligible for the semester final exam.`,
+        audienceType: "Course",
+        courseId: item.courseId,
+        priority: "High",
+        status: "Published",
+        date: new Date().toISOString().split("T")[0],
+        authorId: dashboardData?.teacher?.id || "",
+        authorName: dashboardData?.teacher?.name || "Faculty Member",
+        authorRole: "Teacher",
+      });
+      setWarningSentKey(`${item.classroomId}_${item.studentId}`);
+      setTimeout(() => setWarningSentKey(null), 3500);
+    } catch {}
+  };
 
   if (loading) {
     return <DashboardSkeleton />;
@@ -437,6 +459,83 @@ export default function TeacherDashboard() {
           </div>
         </div>
 
+      </div>
+
+      {/* 75% Attendance & Grade Early-Warning Radar */}
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-slate-200 bg-rose-50/50 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="p-1.5 rounded-lg bg-rose-100 text-rose-600 border border-rose-200">
+              <AlertCircle className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-[13px] font-bold text-slate-900 flex items-center gap-2">
+                Early-Warning Radar (75% Attendance &amp; Grade Threshold)
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200">
+                  {atRiskData?.summary?.totalFlagged ?? 0} Flagged
+                </span>
+              </h2>
+              <p className="text-[11px] text-slate-500">
+                Students trending below 75% attendance eligibility or under 45% coursework average across your assigned classes
+              </p>
+            </div>
+          </div>
+          {atRiskData && atRiskData.summary.criticalBelow60 > 0 && (
+            <span className="text-[10.5px] font-bold text-rose-700 bg-white px-2.5 py-1 rounded-lg border border-rose-200">
+              {atRiskData.summary.criticalBelow60} Critical (&lt;60%)
+            </span>
+          )}
+        </div>
+
+        {!atRiskData || atRiskData.students.length === 0 ? (
+          <div className="p-6 text-center text-xs text-slate-500">
+            All students in your active classrooms meet the 75% attendance and coursework eligibility threshold.
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-100 max-h-[280px] overflow-y-auto">
+            {atRiskData.students.slice(0, 8).map((item) => {
+              const key = `${item.classroomId}_${item.studentId}`;
+              return (
+                <div key={key} className="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/80">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-bold text-slate-900">{item.studentName}</span>
+                      <span className="text-[10px] font-mono font-semibold text-slate-500">{item.rollNo}</span>
+                      <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold">
+                        {item.courseCode}
+                      </span>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        item.severity === "critical"
+                          ? "bg-rose-100 text-rose-700 border border-rose-200"
+                          : "bg-amber-100 text-amber-800 border border-amber-200"
+                      }`}>
+                        {item.reasons.join(" • ")}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      {item.batchName} • Attended {item.attendedSessions}/{item.totalSessions} sessions
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Link
+                      href={`/dashboard/teacher/attendance/${item.classroomId}`}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-semibold"
+                    >
+                      Inspect
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => handleSendAttendanceWarning(item)}
+                      className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-bold transition-colors cursor-pointer"
+                    >
+                      {warningSentKey === key ? "Notice Sent ✓" : "Send Warning Notice"}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Class Reschedules & Teacher Slot Swaps Section */}

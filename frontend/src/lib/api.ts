@@ -673,6 +673,86 @@ export const api = {
       "/teacher/settings",
       { method: "PUT", body: JSON.stringify(prefs) }
     ),
+  getTeacherAtRiskRadar: () =>
+    request<{
+      threshold: number;
+      summary: { totalFlagged: number; criticalBelow60: number; warningBelow75: number; lowGradeCount: number };
+      students: Array<{
+        classroomId: string;
+        courseId: string;
+        batchId: string;
+        courseCode: string;
+        courseTitle: string;
+        batchName: string;
+        studentId: string;
+        rollNo: string;
+        studentName: string;
+        totalSessions: number;
+        attendedSessions: number;
+        attendancePct: number;
+        avgScorePct: number | null;
+        severity: "critical" | "warning";
+        reasons: string[];
+      }>;
+    }>("/teacher/at-risk"),
+  generateCheckinPin: (classroomId: string, topic?: string, durationMinutes = 15) =>
+    request<{ id: string; classroomId: string; sessionId: string; pinCode: string; topic: string; expiresAt: string }>(
+      `/teacher/classrooms/${classroomId}/checkin-pin`,
+      { method: "POST", body: JSON.stringify({ topic, durationMinutes }) }
+    ),
+  getTeacherLiveState: (classroomId: string) =>
+    request<{
+      activePin: { id: string; sessionId: string; pinCode: string; topic: string; expiresAt: string } | null;
+      checkedInStudentIds: string[];
+      activePoll: {
+        id: string;
+        question: string;
+        options: Array<{ key: string; label: string }>;
+        isActive: boolean;
+        expiresAt: string;
+        votes: { A: number; B: number; C: number; D: number; total: number };
+      } | null;
+    }>(`/teacher/classrooms/${classroomId}/live-state`),
+  launchLivePoll: (classroomId: string, payload: { question: string; options: Array<{ key: string; label: string }>; durationSeconds?: number }) =>
+    request<any>(`/teacher/classrooms/${classroomId}/poll`, { method: "POST", body: JSON.stringify(payload) }),
+  closeLivePoll: (classroomId: string) =>
+    request<{ closed: boolean }>(`/teacher/classrooms/${classroomId}/poll/close`, { method: "POST" }),
+  getSlideAnnotations: (materialId: string) =>
+    request<{ materialId: string; drawings: Record<number, any[]> }>(`/teacher/materials/${materialId}/annotations`),
+  saveSlideAnnotations: (materialId: string, payload: { classroomId?: string; drawings: Record<number, any[]> }) =>
+    request<any>(`/teacher/materials/${materialId}/annotations`, { method: "PUT", body: JSON.stringify(payload) }),
+  getStudentClassroomLiveState: (classroomId: string) =>
+    request<{
+      checkinOpen: boolean;
+      checkinTopic: string | null;
+      checkinExpiresAt: string | null;
+      alreadyCheckedIn: boolean;
+      activePoll: {
+        id: string;
+        question: string;
+        options: Array<{ key: string; label: string }>;
+        expiresAt: string;
+        myVote: string | null;
+        votes: { A: number; B: number; C: number; D: number; total: number };
+      } | null;
+      liveSlide: {
+        materialId: string;
+        materialTitle: string;
+        lastSlide: number;
+        totalSlides: number;
+        updatedAt: string;
+      } | null;
+    }>(`/student/classrooms/${classroomId}/live`),
+  studentPinCheckin: (classroomId: string, pinCode: string) =>
+    request<{ checkedIn: boolean; sessionId: string; topic: string; status: string }>(
+      `/student/classrooms/${classroomId}/checkin`,
+      { method: "POST", body: JSON.stringify({ pinCode }) }
+    ),
+  submitStudentPollVote: (pollId: string, optionKey: "A" | "B" | "C" | "D") =>
+    request<{ pollId: string; optionKey: string }>(`/student/polls/${pollId}/vote`, {
+      method: "POST",
+      body: JSON.stringify({ optionKey }),
+    }),
 
   // ── Announcements ──
   getAnnouncements: async (): Promise<Announcement[]> => {
@@ -776,6 +856,20 @@ export const api = {
     request<ClassReschedule>("/teacher/reschedules", { method: "POST", body: JSON.stringify(data) }),
   updateRescheduleStatus: (id: string, status: "Approved" | "Rejected" | "Cancelled") =>
     request<ClassReschedule>(`/teacher/reschedules/${id}/status`, { method: "PUT", body: JSON.stringify({ status }) }),
+  getRescheduleAvailability: (classroomId: string, date: string) =>
+    request<{
+      date: string;
+      dayName: string;
+      slots: Array<{
+        label: string;
+        startTime: string;
+        endTime: string;
+        isConflictFree: boolean;
+        conflictReason: string | null;
+        suggestedRoom: string;
+        freeRooms: string[];
+      }>;
+    }>(`/teacher/reschedules/availability?classroomId=${encodeURIComponent(classroomId)}&date=${encodeURIComponent(date)}`),
 
   // ── Consolidated Dashboard API ──
   getAdminDashboard: () => request<AdminDashboardData>("/admin/dashboard"),

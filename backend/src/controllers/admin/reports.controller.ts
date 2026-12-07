@@ -376,3 +376,100 @@ export const getSessionSemesterResults = async (req: Request, res: Response) => 
     sendError(res, err.message);
   }
 };
+
+/**
+ * Early-Warning Radar: Flags students trending below 75% attendance eligibility
+ * or below 45% continuous coursework average. Scoped to teacher's classrooms when teacher role.
+ */
+export const getAtRiskRadar = async (req: Request, res: Response) => {
+  try {
+    const authUser = (req as AuthenticatedRequest).user;
+    const isTeacher = authUser?.role === "teacher";
+    const teacherId = isTeacher ? await resolveTeacherId(authUser) : null;
+
+    const params: any[] = [];
+    let teacherFilter = "";
+    if (isTeacher) {
+      params.push(teacherId);
+      teacherFilter = `WHERE c.teacher_id = $1`;
+    }
+
+    const { rows } = await pool.query(`
+      WITH classroom_stats AS (
+        SELECT
+          c.id as classroom_id,
+          c.course_id,
+          c.batch_id,
+          cr.code as course_code,
+          cr.title as course_title,
+          b.name as batch_name,
+          s.id as student_id,
+          s.roll_no,
+          s.name as student_name,
+          s.email as student_email,
+          COUNT(DISTINCT cs.id)::int as total_sessions,
+          COUNT(DISTINCT CASE WHEN ar.status IN ('present', 'late') THEN ar.session_id END)::int as attended_sessions,
+          ROUND(AVG(CASE WHEN gr.total_marks > 0 THEN (gr.obtained_marks / gr.total_marks) * 100.0 END)::numeric, 1) as avg_score_pct
+        FROM classrooms c
+        JOIN courses cr ON c.course_id = cr.id
+        JOIN batches b ON c.batch_id = b.id
+        JOIN students s ON s.batch_id = c.batch_id
+        LEFT JOIN class_sessions cs ON cs.classroom_id = c.id
+        LEFT JOIN attendance_records ar ON ar.session_id = cs.id AND ar.student_id = s.id
+        LEFT JOIN grade_records gr ON gr.classroom_id = c.id AND gr.student_id = s.id
+        ${teacherFilter}
+        GROUP BY c.id, c.course_id, c.batch_id, cr.code, cr.title, b.name, s.id, s.roll_no, s.name, s.email
+      )
+      SELECT *,
+        CASE WHEN total_sessions > 0 THEN ROUND((attended_sessions::numeric / total_sessions) * 100)::int ELSE 100 END as attendance_pct
+      FROM classroom_stats
+      WHERE (total_sessions > 0 AND (attended_sessions::numeric / total_sessions) * 100 < 75)
+         OR (avg_score_pct IS NOT NULL AND avg_score_pct < 45)
+      ORDER BY attendance_pct ASC, avg_score_pct ASC NULLS LAST
+      LIMIT 40
+    `, params);
+
+    const flagged = rows.map((r) => {
+      const attPct = Number(r.attendance_pct);
+      const scorePct = r.avg_score_pct !== null ? Number(r.avg_score_pct) : null;
+      const reasons: string[] = [];
+      if (r.total_sessions > 0 && attPct < 75) {
+        reasons.push(attPct < 60 ? `Critical Attendance (${attPct}%)` : `Below 75% Eligibility (${attPct}%)`);
+      }
+      if (scorePct !== null && scorePct < 45) {
+        reasons.push(`Low Coursework Avg (${scorePct}%)`);
+      }
+      return {
+        classroomId: r.classroom_id,
+        courseId: r.course_id,
+        batchId: r.batch_id,
+        courseCode: r.course_code,
+        courseTitle: r.course_title,
+        batchName: r.batch_name,
+        studentId: r.student_id,
+        rollNo: r.roll_no,
+        studentName: r.student_name,
+        studentEmail: r.student_email,
+        totalSessions: r.total_sessions,
+        attendedSessions: r.attended_sessions,
+        attendancePct: attPct,
+        avgScorePct: scorePct,
+        severity: (r.total_sessions > 0 && attPct < 60) || (scorePct !== null && scorePct < 35) ? "critical" : "warning",
+        reasons,
+      };
+    });
+
+    sendSuccess(res, {
+      threshold: 75,
+      summary: {
+        totalFlagged: flagged.length,
+        criticalBelow60: flagged.filter((f) => f.totalSessions > 0 && f.attendancePct < 60).length,
+        warningBelow75: flagged.filter((f) => f.totalSessions > 0 && f.attendancePct >= 60 && f.attendancePct < 75).length,
+        lowGradeCount: flagged.filter((f) => f.avgScorePct !== null && f.avgScorePct < 45).length,
+      },
+      students: flagged,
+    }, "Early-warning radar computed");
+  } catch (err: any) {
+    sendError(res, err.message);
+  }
+};

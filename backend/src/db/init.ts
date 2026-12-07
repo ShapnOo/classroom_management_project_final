@@ -3,6 +3,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import crypto from "crypto";
 import { pool } from "../config/db.js";
+import { hashPassword, isBcryptHash } from "../utils/password.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -193,8 +194,59 @@ export async function initDatabase() {
       ALTER TABLE users ADD COLUMN IF NOT EXISTS notification_prefs JSONB DEFAULT '{"emailNotifs":true,"classAlerts":true,"gradeAlerts":true}'::jsonb;
       ALTER TABLE announcements ADD COLUMN IF NOT EXISTS attachment_name VARCHAR(255);
       ALTER TABLE announcements ADD COLUMN IF NOT EXISTS attachment_url TEXT;
+      ALTER TABLE class_sessions ADD COLUMN IF NOT EXISTS slide_summary JSONB DEFAULT NULL;
+
+      CREATE TABLE IF NOT EXISTS live_attendance_codes (
+        id VARCHAR(64) PRIMARY KEY,
+        classroom_id VARCHAR(64) REFERENCES classrooms(id) ON DELETE CASCADE,
+        session_id VARCHAR(64),
+        teacher_id VARCHAR(64),
+        pin_code VARCHAR(10) NOT NULL,
+        topic VARCHAR(255),
+        expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE TABLE IF NOT EXISTS live_polls (
+        id VARCHAR(64) PRIMARY KEY,
+        classroom_id VARCHAR(64) REFERENCES classrooms(id) ON DELETE CASCADE,
+        question TEXT NOT NULL,
+        options JSONB NOT NULL,
+        is_active BOOLEAN DEFAULT TRUE,
+        expires_at TIMESTAMP WITH TIME ZONE,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE TABLE IF NOT EXISTS live_poll_votes (
+        id VARCHAR(64) PRIMARY KEY,
+        poll_id VARCHAR(64) REFERENCES live_polls(id) ON DELETE CASCADE,
+        student_id VARCHAR(64) NOT NULL,
+        option_key VARCHAR(4) NOT NULL,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT unique_poll_student_vote UNIQUE(poll_id, student_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS slide_annotations (
+        id VARCHAR(64) PRIMARY KEY,
+        material_id VARCHAR(64) NOT NULL,
+        classroom_id VARCHAR(64),
+        drawings JSONB DEFAULT '{}'::jsonb,
+        updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT unique_material_annotations UNIQUE(material_id)
+      );
     `);
     console.log("Database schema & performance indexes verified successfully.");
+
+    // Upgrade any legacy plaintext passwords to bcrypt hashes
+    const { rows: legacyUsers } = await pool.query(
+      "SELECT DISTINCT password_hash FROM users WHERE password_hash IS NOT NULL AND password_hash NOT LIKE '$2%'"
+    );
+    for (const row of legacyUsers) {
+      if (row.password_hash && !isBcryptHash(row.password_hash)) {
+        const hashed = await hashPassword(row.password_hash);
+        await pool.query("UPDATE users SET password_hash = $1 WHERE password_hash = $2", [hashed, row.password_hash]);
+      }
+    }
 
     // Check student count to decide whether to reseed
     const { rows } = await pool.query("SELECT COUNT(*)::int as count FROM students");
@@ -360,24 +412,31 @@ export async function resetAndSeedInitialData() {
     `);
 
     // 5. Admin (1 Super Admin)
+    const [adminHash, teacherHash, studentHash] = await Promise.all([
+      hashPassword("admin123"),
+      hashPassword("teacher123"),
+      hashPassword("student123"),
+    ]);
+    await client.query(
+      `INSERT INTO users (id, name, email, password_hash, role) VALUES ($1, 'System Admin', 'admin@edu', $2, 'admin') ON CONFLICT (id) DO NOTHING`,
+      [SEED_IDS.ADMIN_1, adminHash]
+    );
     await client.query(`
-      INSERT INTO users (id, name, email, password_hash, role) VALUES
-      ('${SEED_IDS.ADMIN_1}', 'System Admin', 'admin@edu', 'admin123', 'admin')
-      ON CONFLICT (id) DO NOTHING;
-
       INSERT INTO admins (id, name, email, role) VALUES
       ('${SEED_IDS.ADMIN_1}', 'System Admin', 'admin@edu', 'Super Admin')
       ON CONFLICT (id) DO NOTHING;
     `);
 
     // 6. Exactly 3 Teachers
+    await client.query(
+      `INSERT INTO users (id, name, email, password_hash, role) VALUES
+       ('${SEED_IDS.TEACHER_1}', 'Prof. Dr. Shamim Al Mamun', 'sam@juniv.edu', $1, 'teacher'),
+       ('${SEED_IDS.TEACHER_2}', 'Prof. Dr. Risala Tasin Khan', 'rtkhan@juniv.edu', $1, 'teacher'),
+       ('${SEED_IDS.TEACHER_3}', 'Prof. Dr. Mohammad Shahidul Islam', 'shahidul@juniv.edu', $1, 'teacher')
+       ON CONFLICT (id) DO NOTHING`,
+      [teacherHash]
+    );
     await client.query(`
-      INSERT INTO users (id, name, email, password_hash, role) VALUES
-      ('${SEED_IDS.TEACHER_1}', 'Prof. Dr. Shamim Al Mamun',         'sam@juniv.edu',      'teacher123', 'teacher'),
-      ('${SEED_IDS.TEACHER_2}', 'Prof. Dr. Risala Tasin Khan',        'rtkhan@juniv.edu',   'teacher123', 'teacher'),
-      ('${SEED_IDS.TEACHER_3}', 'Prof. Dr. Mohammad Shahidul Islam',  'shahidul@juniv.edu', 'teacher123', 'teacher')
-      ON CONFLICT (id) DO NOTHING;
-
       INSERT INTO teachers (id, name, email, department_id, designation) VALUES
       ('${SEED_IDS.TEACHER_1}', 'Prof. Dr. Shamim Al Mamun',        'sam@juniv.edu',      '${SEED_IDS.DEPT_CSE}', 'Professor & Chairman'),
       ('${SEED_IDS.TEACHER_2}', 'Prof. Dr. Risala Tasin Khan',       'rtkhan@juniv.edu',   '${SEED_IDS.DEPT_CSE}', 'Professor'),
@@ -429,9 +488,9 @@ export async function resetAndSeedInitialData() {
 
         await client.query(
           `INSERT INTO users (id, name, email, password_hash, role)
-           VALUES ($1, $2, $3, 'student123', 'student')
+           VALUES ($1, $2, $3, $4, 'student')
            ON CONFLICT (id) DO NOTHING`,
-          [studentId, name, email]
+          [studentId, name, email, studentHash]
         );
 
         await client.query(

@@ -70,16 +70,35 @@ router.get("/materials/slide-state/:materialId", getSlideState);
 router.put("/materials/slide-state/:materialId", saveSlideState);
 router.post("/materials/slide-state/:materialId", saveSlideState);
 
-import { getReschedules, createReschedule, updateRescheduleStatus } from "../../controllers/teacher/reschedule.controller.js";
+import { getReschedules, createReschedule, updateRescheduleStatus, getRescheduleAvailability } from "../../controllers/teacher/reschedule.controller.js";
 import { getTeacherProfile, updateTeacherProfile, updateTeacherSettings } from "../../controllers/teacher/profile.controller.js";
+import { getAtRiskRadar } from "../../controllers/admin/reports.controller.js";
+import {
+  generateCheckinPin,
+  getTeacherLiveState,
+  launchLivePoll,
+  closeLivePoll,
+  getSlideAnnotations,
+  saveSlideAnnotations,
+} from "../../controllers/teacher/live.controller.js";
 
 // Teacher Profile & Notification Settings
 router.get("/profile", getTeacherProfile);
 router.put("/profile", updateTeacherProfile);
 router.put("/settings", updateTeacherSettings);
+router.get("/at-risk", getAtRiskRadar);
+
+// Two-Way Live Classroom Sync & Saved Slide Annotations
+router.post("/classrooms/:id/checkin-pin", generateCheckinPin);
+router.get("/classrooms/:id/live-state", getTeacherLiveState);
+router.post("/classrooms/:id/poll", launchLivePoll);
+router.post("/classrooms/:id/poll/close", closeLivePoll);
+router.get("/materials/:materialId/annotations", getSlideAnnotations);
+router.put("/materials/:materialId/annotations", saveSlideAnnotations);
 
 // Class Rescheduling & Teacher Slot Exchange
 router.get("/reschedules", getReschedules);
+router.get("/reschedules/availability", getRescheduleAvailability);
 router.post("/reschedules", createReschedule);
 router.put("/reschedules/:id/status", updateRescheduleStatus);
 

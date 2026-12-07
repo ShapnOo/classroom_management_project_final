@@ -195,6 +195,12 @@ export type ClassSession = {
   notes?: string;
   duration: string;          // e.g. "1h 30m"
   conductedAt: string;       // timestamp
+  slideSummary?: {
+    materialId?: string;
+    materialTitle?: string;
+    slideNum?: number;
+    totalSlides?: number;
+  };
 };
 
 /** Attendance record for one student in one session */

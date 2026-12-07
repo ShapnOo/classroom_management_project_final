@@ -53,7 +53,7 @@ export const getClassSessions = async (req: Request, res: Response) => {
 
 export const createClassSession = async (req: Request, res: Response) => {
   try {
-    const { id: reqId, classroomId, date, topicCovered, notes, duration } = req.body;
+    const { id: reqId, classroomId, date, topicCovered, notes, duration, slideSummary } = req.body;
     if (!classroomId || !topicCovered) {
       return sendError(res, "Classroom ID and topic are required", 400);
     }
@@ -62,14 +62,15 @@ export const createClassSession = async (req: Request, res: Response) => {
     }
     const id = reqId || genId();
     const { rows } = await pool.query(`
-      INSERT INTO class_sessions (id, classroom_id, date, topic_covered, notes, duration)
-      VALUES ($1, $2, $3, $4, $5, $6)
+      INSERT INTO class_sessions (id, classroom_id, date, topic_covered, notes, duration, slide_summary)
+      VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
       ON CONFLICT (id) DO UPDATE SET
         topic_covered = EXCLUDED.topic_covered,
         notes = EXCLUDED.notes,
-        duration = EXCLUDED.duration
+        duration = EXCLUDED.duration,
+        slide_summary = COALESCE(EXCLUDED.slide_summary, class_sessions.slide_summary)
       RETURNING *
-    `, [id, classroomId, date || new Date().toISOString(), topicCovered, notes || "", duration || "1h 30m"]);
+    `, [id, classroomId, date || new Date().toISOString(), topicCovered, notes || "", duration || "1h 30m", slideSummary ? JSON.stringify(slideSummary) : null]);
     sendSuccess(res, rows[0], "Class session recorded successfully", 201);
   } catch (err: any) {
     sendError(res, err.message);

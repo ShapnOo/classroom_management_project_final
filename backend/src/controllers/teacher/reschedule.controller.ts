@@ -171,3 +171,116 @@ export const updateRescheduleStatus = async (req: Request, res: Response) => {
     sendError(res, err.message);
   }
 };
+
+const STANDARD_SLOTS = [
+  { label: "08:30 AM - 10:00 AM", startTime: "08:30 AM", endTime: "10:00 AM" },
+  { label: "10:00 AM - 11:30 AM", startTime: "10:00 AM", endTime: "11:30 AM" },
+  { label: "11:30 AM - 01:00 PM", startTime: "11:30 AM", endTime: "01:00 PM" },
+  { label: "02:00 PM - 03:30 PM", startTime: "02:00 PM", endTime: "03:30 PM" },
+  { label: "03:30 PM - 05:00 PM", startTime: "03:30 PM", endTime: "05:00 PM" },
+];
+
+const DEFAULT_ROOMS = ["Room 401", "Room 402", "Room 405", "Seminar Room", "CSE Lab 301"];
+
+/**
+ * Conflict-Free Reschedule & Free-Room Recommender
+ * Checks batch schedules, teacher schedules, approved reschedules, and occupied rooms for a given date.
+ */
+export const getRescheduleAvailability = async (req: Request, res: Response) => {
+  try {
+    const classroomId = String(req.query.classroomId || "");
+    const dateStr = String(req.query.date || "");
+    if (!classroomId || !dateStr) {
+      return sendError(res, "classroomId and date query parameters are required", 400);
+    }
+
+    const parsedDate = new Date(dateStr);
+    if (isNaN(parsedDate.getTime())) {
+      return sendError(res, "Invalid target date", 400);
+    }
+    const dayName = parsedDate.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
+
+    const { rows: clsRows } = await pool.query(
+      "SELECT id, batch_id, teacher_id, room FROM classrooms WHERE id = $1 LIMIT 1",
+      [classroomId]
+    );
+    if (clsRows.length === 0) return sendError(res, "Classroom not found", 404);
+    const targetCls = clsRows[0];
+
+    const [{ rows: daySchedules }, { rows: dayReschedules }, { rows: roomRows }] = await Promise.all([
+      pool.query(
+        `SELECT cs.start_time, cs.end_time, cs.room, c.batch_id, c.teacher_id, cr.code as course_code
+         FROM class_schedules cs
+         JOIN classrooms c ON cs.classroom_id = c.id
+         JOIN courses cr ON c.course_id = cr.id
+         WHERE LOWER(cs.day) = LOWER($1)`,
+        [dayName]
+      ),
+      pool.query(
+        `SELECT r.new_start_time, r.new_end_time, r.new_room, c.batch_id, c.teacher_id, cr.code as course_code
+         FROM class_reschedules r
+         JOIN classrooms c ON r.classroom_id = c.id
+         JOIN courses cr ON c.course_id = cr.id
+         WHERE r.new_date = $1::date AND r.status = 'Approved'`,
+        [dateStr]
+      ),
+      pool.query("SELECT DISTINCT room FROM classrooms WHERE room IS NOT NULL AND room <> ''").catch(() => ({ rows: [] })),
+    ]);
+
+    const allRooms = Array.from(
+      new Set([
+        ...roomRows.map((r: any) => String(r.room)),
+        ...DEFAULT_ROOMS,
+      ])
+    );
+
+    const normalizeTime = (t?: string) => String(t || "").trim().toUpperCase();
+
+    const slots = STANDARD_SLOTS.map((slot) => {
+      const slotStart = normalizeTime(slot.startTime);
+
+      const batchScheduleClash = daySchedules.find(
+        (s: any) => s.batch_id === targetCls.batch_id && normalizeTime(s.start_time) === slotStart
+      ) || dayReschedules.find(
+        (r: any) => r.batch_id === targetCls.batch_id && normalizeTime(r.new_start_time) === slotStart
+      );
+
+      const teacherScheduleClash = daySchedules.find(
+        (s: any) => s.teacher_id === targetCls.teacher_id && normalizeTime(s.start_time) === slotStart
+      ) || dayReschedules.find(
+        (r: any) => r.teacher_id === targetCls.teacher_id && normalizeTime(r.new_start_time) === slotStart
+      );
+
+      const busyRooms = new Set([
+        ...daySchedules
+          .filter((s: any) => normalizeTime(s.start_time) === slotStart)
+          .map((s: any) => String(s.room || "")),
+        ...dayReschedules
+          .filter((r: any) => normalizeTime(r.new_start_time) === slotStart)
+          .map((r: any) => String(r.new_room || "")),
+      ]);
+
+      const freeRooms = allRooms.filter((rm) => !busyRooms.has(rm));
+      const conflictReasons: string[] = [];
+      if (batchScheduleClash) conflictReasons.push(`Batch busy (${batchScheduleClash.course_code})`);
+      if (teacherScheduleClash) conflictReasons.push(`Instructor busy (${teacherScheduleClash.course_code})`);
+      if (freeRooms.length === 0) conflictReasons.push("No free rooms");
+
+      return {
+        ...slot,
+        isConflictFree: conflictReasons.length === 0,
+        conflictReason: conflictReasons.join(" • ") || null,
+        suggestedRoom: freeRooms.includes(targetCls.room) ? targetCls.room : (freeRooms[0] || targetCls.room),
+        freeRooms: freeRooms.slice(0, 4),
+      };
+    });
+
+    sendSuccess(res, {
+      date: dateStr,
+      dayName,
+      slots,
+    }, "Conflict-free slot availability analyzed");
+  } catch (err: any) {
+    sendError(res, err.message);
+  }
+};

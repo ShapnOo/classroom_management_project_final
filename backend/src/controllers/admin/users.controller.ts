@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { pool } from "../../config/db.js";
 import { sendSuccess, sendError } from "../../utils/response.js";
+import { hashPassword } from "../../utils/password.js";
 import crypto from "crypto";
 
 const genId = () => crypto.randomUUID();
@@ -37,12 +38,13 @@ export const createTeacher = async (req: Request, res: Response) => {
       return sendError(res, "Name and email are required", 400);
     }
     const id = genId();
+    const defaultTeacherHash = await hashPassword("teacher123");
     await client.query("BEGIN");
     await client.query(`
       INSERT INTO users (id, name, email, password_hash, role)
-      VALUES ($1, $2, $3, 'teacher123', 'teacher')
+      VALUES ($1, $2, $3, $4, 'teacher')
       ON CONFLICT (id) DO NOTHING
-    `, [id, name, email]);
+    `, [id, name, email, defaultTeacherHash]);
 
     const { rows } = await client.query(`
       INSERT INTO teachers (id, name, email, department_id, designation)
@@ -130,12 +132,13 @@ export const createStudent = async (req: Request, res: Response) => {
       return sendError(res, "Roll number, name, email, batch, and phone number are required", 400);
     }
     const id = genId();
+    const defaultStudentHash = await hashPassword("student123");
     await client.query("BEGIN");
     await client.query(`
       INSERT INTO users (id, name, email, password_hash, role)
-      VALUES ($1, $2, $3, 'student123', 'student')
+      VALUES ($1, $2, $3, $4, 'student')
       ON CONFLICT (id) DO NOTHING
-    `, [id, name, email]);
+    `, [id, name, email, defaultStudentHash]);
 
     const docsJson = JSON.stringify(documents || []);
     const { rows } = await client.query(`
@@ -207,12 +210,13 @@ export const createAdmin = async (req: Request, res: Response) => {
       return sendError(res, "Name and email are required", 400);
     }
     const id = genId();
+    const defaultAdminHash = await hashPassword("admin123");
     await client.query("BEGIN");
     await client.query(`
       INSERT INTO users (id, name, email, password_hash, role)
-      VALUES ($1, $2, $3, 'admin123', 'admin')
+      VALUES ($1, $2, $3, $4, 'admin')
       ON CONFLICT (id) DO NOTHING
-    `, [id, name, email]);
+    `, [id, name, email, defaultAdminHash]);
 
     const { rows } = await client.query(`
       INSERT INTO admins (id, name, email, role)
