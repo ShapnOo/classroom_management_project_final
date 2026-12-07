@@ -118,6 +118,9 @@ export async function initDatabase() {
       ALTER TABLE departments ADD COLUMN IF NOT EXISTS program_id VARCHAR(64) REFERENCES programs(id) ON DELETE SET NULL;
       ALTER TABLE syllabus_topics ADD COLUMN IF NOT EXISTS total_slides INT DEFAULT 0;
       ALTER TABLE syllabus_topics ADD COLUMN IF NOT EXISTS completed_slides INT DEFAULT 0;
+      ALTER TABLE syllabus_topics ADD COLUMN IF NOT EXISTS material_id VARCHAR(64);
+      ALTER TABLE syllabus_topics ADD COLUMN IF NOT EXISTS material_title VARCHAR(255);
+      ALTER TABLE syllabus_topics ADD COLUMN IF NOT EXISTS material_file_name VARCHAR(255);
       ALTER TABLE students ADD COLUMN IF NOT EXISTS documents JSONB DEFAULT '[]'::jsonb;
       ALTER TABLE students ADD COLUMN IF NOT EXISTS status VARCHAR(50) DEFAULT 'Active';
       ALTER TABLE students ADD COLUMN IF NOT EXISTS profile_info JSONB DEFAULT '{}'::jsonb;

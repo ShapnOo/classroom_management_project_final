@@ -550,8 +550,18 @@ export const api = {
       conductedAt: r.conducted_at || r.date,
     }));
   },
-  createClassSession: (data: Omit<ClassSession, "id">) =>
-    request<ClassSession>("/admin/activities/sessions", { method: "POST", body: JSON.stringify(data) }),
+  createClassSession: async (data: Omit<ClassSession, "id"> & { id?: string }): Promise<ClassSession> => {
+    const r = await request<any>("/admin/activities/sessions", { method: "POST", body: JSON.stringify(data) });
+    return {
+      id: r.id,
+      classroomId: r.classroom_id || data.classroomId,
+      date: r.date || data.date,
+      topicCovered: r.topic_covered || data.topicCovered,
+      notes: r.notes ?? data.notes ?? "",
+      duration: r.duration || data.duration || "1h 30m",
+      conductedAt: r.conducted_at || data.conductedAt || r.date,
+    };
+  },
 
   // ── Attendance Records ──
   getAttendanceRecords: async (): Promise<AttendanceRecord[]> => {
@@ -594,6 +604,27 @@ export const api = {
       remarks: r.remarks || data.remarks || "",
     };
   },
+  publishCourseEvaluation: (payload: {
+    classroomId?: string;
+    courseId?: string;
+    semester?: string;
+    evaluations: Array<{
+      studentId: string;
+      ctMark: number;
+      assnMark: number;
+      projMark: number;
+      attMark: number;
+      midtermMark: number;
+      finalExamMark: number;
+      totalScore: number;
+      letterGrade: string;
+      gradePoint: number;
+    }>;
+  }) =>
+    request<{ savedCount: number; courseId: string; semester: string }>(
+      "/admin/activities/evaluation/publish",
+      { method: "POST", body: JSON.stringify(payload) }
+    ),
 
   // ── Announcements ──
   getAnnouncements: async (): Promise<Announcement[]> => {

@@ -1,5 +1,4 @@
 import CalendarView from "@/components/dashboard/shared/CalendarView";
-import { CURRENT_TEACHER_ID } from "@/lib/seedData";
 import { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -8,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function TeacherCalendarPage() {
-  return <CalendarView role="Teacher" teacherId={CURRENT_TEACHER_ID} />;
+  return <CalendarView role="Teacher" />;
 }

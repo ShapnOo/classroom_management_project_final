@@ -220,16 +220,17 @@ export const getStudentDashboard = async (req: Request, res: Response) => {
     const { rows: cgpaStats } = await pool.query(
       `SELECT 
          COUNT(*)::int as completed_courses,
-         COALESCE(ROUND(AVG(grade_point), 2), 3.82) as cgpa,
-         COALESCE(SUM(cr.credits), 78) as total_credits
+         COALESCE(ROUND(AVG(grade_point), 2), 0) as cgpa,
+         COALESCE(SUM(cr.credits), 0) as total_credits
        FROM student_transcripts st
        JOIN courses cr ON st.course_id = cr.id
        WHERE st.student_id = $1`,
       [student.id]
     );
 
-    const cgpa = Number(cgpaStats[0]?.cgpa) || 3.82;
-    const totalCredits = Number(cgpaStats[0]?.total_credits) || 78;
+    const completedCoursesCount = Number(cgpaStats[0]?.completed_courses) || 0;
+    const cgpa = completedCoursesCount > 0 ? Number(cgpaStats[0]?.cgpa) : 0;
+    const totalCredits = completedCoursesCount > 0 ? Number(cgpaStats[0]?.total_credits) : 0;
 
     // 8. Recent Published Announcements
     const { rows: announcements } = await pool.query(
@@ -512,7 +513,7 @@ export const getStudentTests = async (req: Request, res: Response) => {
     if (!student) return sendError(res, "Student not found", 404);
 
     const { rows } = await pool.query(
-      `SELECT t.*, cr.code as course_code, cr.title as course_title, t.room,
+      `SELECT t.*, cr.code as course_code, cr.title as course_title, c.room,
               g.obtained_marks, g.remarks as feedback
        FROM tests t
        JOIN classrooms c ON t.classroom_id = c.id
@@ -686,7 +687,7 @@ export const getStudentResults = async (req: Request, res: Response) => {
       };
     });
 
-    const cgpa = totalCredits > 0 ? Number((totalQualityPoints / totalCredits).toFixed(2)) : 3.85;
+    const cgpa = totalCredits > 0 ? Number((totalQualityPoints / totalCredits).toFixed(2)) : 0;
 
     sendSuccess(
       res,

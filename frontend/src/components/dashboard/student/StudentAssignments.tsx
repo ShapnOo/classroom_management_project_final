@@ -184,18 +184,33 @@ export default function StudentAssignments() {
     }
   };
 
-  const handleFileUpload = (files: FileList | null) => {
+  const handleFileUpload = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
 
-    const newFiles: AttachedFile[] = Array.from(files).map((file, i) => ({
-      id: `file-${Date.now()}-${i}`,
-      name: file.name,
-      size: (file.size / (1024 * 1024)).toFixed(2) + " MB",
-      type: file.type || "application/octet-stream",
-      url: URL.createObjectURL(file)
-    }));
+    const uploadedList: AttachedFile[] = [];
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      try {
+        const res = await api.uploadFile(file);
+        uploadedList.push({
+          id: `file-${Date.now()}-${i}`,
+          name: res.originalName || file.name,
+          size: res.fileSize || (file.size / (1024 * 1024)).toFixed(2) + " MB",
+          type: res.fileType || file.type || "application/octet-stream",
+          url: res.relativeUrl || res.fileUrl || URL.createObjectURL(file),
+        });
+      } catch {
+        uploadedList.push({
+          id: `file-${Date.now()}-${i}`,
+          name: file.name,
+          size: (file.size / (1024 * 1024)).toFixed(2) + " MB",
+          type: file.type || "application/octet-stream",
+          url: URL.createObjectURL(file),
+        });
+      }
+    }
 
-    setAttachedFiles((prev) => [...prev, ...newFiles]);
+    setAttachedFiles((prev) => [...prev, ...uploadedList]);
   };
 
   const handleRemoveFile = (id: string) => {

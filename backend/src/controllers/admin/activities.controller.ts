@@ -37,14 +37,19 @@ export const getClassSessions = async (req: Request, res: Response) => {
 
 export const createClassSession = async (req: Request, res: Response) => {
   try {
-    const { classroomId, date, topicCovered, notes, duration } = req.body;
+    const { id: reqId, classroomId, date, topicCovered, notes, duration } = req.body;
     if (!classroomId || !topicCovered) {
       return sendError(res, "Classroom ID and topic are required", 400);
     }
-    const id = genId();
+    const id = reqId || genId();
     const { rows } = await pool.query(`
       INSERT INTO class_sessions (id, classroom_id, date, topic_covered, notes, duration)
-      VALUES ($1, $2, $3, $4, $5, $6) RETURNING *
+      VALUES ($1, $2, $3, $4, $5, $6)
+      ON CONFLICT (id) DO UPDATE SET
+        topic_covered = EXCLUDED.topic_covered,
+        notes = EXCLUDED.notes,
+        duration = EXCLUDED.duration
+      RETURNING *
     `, [id, classroomId, date || new Date().toISOString(), topicCovered, notes || "", duration || "1h 30m"]);
     sendSuccess(res, rows[0], "Class session recorded successfully", 201);
   } catch (err: any) {
@@ -368,37 +373,169 @@ export const saveGradeRecord = async (req: Request, res: Response) => {
     }
 
     // 3. Sync continuous evaluation summary to student_transcripts
-    const { rows: clsRows } = await pool.query(`SELECT course_id FROM classrooms WHERE id = $1`, [classroomId]);
+    const { rows: clsRows } = await pool.query(
+      `SELECT c.course_id, COALESCE(c.semester, cr.semester, 'Semester 1') as semester
+       FROM classrooms c
+       JOIN courses cr ON c.course_id = cr.id
+       WHERE c.id = $1`,
+      [classroomId]
+    );
     if (clsRows.length > 0) {
       const courseId = clsRows[0].course_id;
+      const resolvedSemester = clsRows[0].semester || "Semester 1";
 
       const { rows: ctAvg } = await pool.query(`
-        SELECT COALESCE(AVG(obtained_marks), 0) as avg_ct
+        SELECT COALESCE(AVG((obtained_marks / NULLIF(total_marks, 0)) * 15.0), 0) as weighted_ct
         FROM grade_records
         WHERE student_id = $1 AND classroom_id = $2 AND test_id IS NOT NULL
       `, [studentId, classroomId]);
 
       const { rows: assnAvg } = await pool.query(`
-        SELECT COALESCE(AVG(obtained_marks), 0) as avg_assn
+        SELECT COALESCE(AVG((obtained_marks / NULLIF(total_marks, 0)) * 10.0), 0) as weighted_assn
         FROM grade_records
         WHERE student_id = $1 AND classroom_id = $2 AND assignment_id IS NOT NULL
       `, [studentId, classroomId]);
 
-      const ctMark = Math.round(Number(ctAvg[0]?.avg_ct || 0) * 100) / 100;
-      const assnMark = Math.round(Number(assnAvg[0]?.avg_assn || 0) * 100) / 100;
+      const ctMark = Math.round(Number(ctAvg[0]?.weighted_ct || 0) * 100) / 100;
+      const assnMark = Math.round(Number(assnAvg[0]?.weighted_assn || 0) * 100) / 100;
+
+      // Preserve existing project/attendance/midterm/final marks if already present
+      const { rows: existingTr } = await pool.query(
+        `SELECT proj_mark, att_mark, midterm_mark, final_exam_mark FROM student_transcripts WHERE student_id = $1 AND course_id = $2`,
+        [studentId, courseId]
+      );
+      const projMark = Number(existingTr[0]?.proj_mark || 0);
+      const attMark = Number(existingTr[0]?.att_mark || 0);
+      const midtermMark = Number(existingTr[0]?.midterm_mark || 0);
+      const finalExamMark = Number(existingTr[0]?.final_exam_mark || 0);
+      const totalScore = Math.min(100, Math.round((ctMark + assnMark + projMark + attMark + midtermMark + finalExamMark) * 100) / 100);
+      const { grade: letterGrade, gpa: gradePoint } = calcLetterAndGpa(totalScore);
 
       const trId = genId();
       await pool.query(`
-        INSERT INTO student_transcripts (id, student_id, course_id, semester, ct_mark, assn_mark)
-        VALUES ($1, $2, $3, 'Spring 2026', $4, $5)
+        INSERT INTO student_transcripts (id, student_id, course_id, semester, ct_mark, assn_mark, proj_mark, att_mark, midterm_mark, final_exam_mark, total_score, letter_grade, grade_point)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
         ON CONFLICT (student_id, course_id)
-        DO UPDATE SET ct_mark = EXCLUDED.ct_mark, assn_mark = EXCLUDED.assn_mark
-      `, [trId, studentId, courseId, ctMark, assnMark]);
+        DO UPDATE SET
+          semester = EXCLUDED.semester,
+          ct_mark = EXCLUDED.ct_mark,
+          assn_mark = EXCLUDED.assn_mark,
+          total_score = EXCLUDED.total_score,
+          letter_grade = EXCLUDED.letter_grade,
+          grade_point = EXCLUDED.grade_point
+      `, [trId, studentId, courseId, resolvedSemester, ctMark, assnMark, projMark, attMark, midtermMark, finalExamMark, totalScore, letterGrade, gradePoint]);
     }
 
     sendSuccess(res, record, "Grade recorded and saved to database successfully", 200);
   } catch (err: any) {
     sendError(res, err.message);
+  }
+};
+
+function calcLetterAndGpa(score: number): { grade: string; gpa: number } {
+  if (score >= 80) return { grade: "A+", gpa: 4.00 };
+  if (score >= 75) return { grade: "A", gpa: 3.75 };
+  if (score >= 70) return { grade: "A-", gpa: 3.50 };
+  if (score >= 65) return { grade: "B+", gpa: 3.25 };
+  if (score >= 60) return { grade: "B", gpa: 3.00 };
+  if (score >= 55) return { grade: "B-", gpa: 2.75 };
+  if (score >= 50) return { grade: "C+", gpa: 2.50 };
+  if (score >= 45) return { grade: "C", gpa: 2.25 };
+  if (score >= 40) return { grade: "D", gpa: 2.00 };
+  return { grade: "F", gpa: 0.00 };
+}
+
+export const publishCourseEvaluation = async (req: Request, res: Response) => {
+  const client = await pool.connect();
+  try {
+    const { classroomId, courseId: bodyCourseId, semester: bodySemester, evaluations } = req.body;
+    if (!Array.isArray(evaluations) || evaluations.length === 0) {
+      return sendError(res, "evaluations array is required", 400);
+    }
+
+    let resolvedCourseId = bodyCourseId;
+    let resolvedSemester = bodySemester || "Semester 1";
+
+    if (classroomId) {
+      const { rows: clsRows } = await client.query(
+        `SELECT c.course_id, COALESCE(c.semester, cr.semester, 'Semester 1') as semester
+         FROM classrooms c
+         JOIN courses cr ON c.course_id = cr.id
+         WHERE c.id = $1`,
+        [classroomId]
+      );
+      if (clsRows.length > 0) {
+        resolvedCourseId = resolvedCourseId || clsRows[0].course_id;
+        resolvedSemester = bodySemester || clsRows[0].semester || "Semester 1";
+      }
+    }
+
+    if (!resolvedCourseId) {
+      return sendError(res, "Course ID or valid Classroom ID is required", 400);
+    }
+
+    await client.query("BEGIN");
+    let savedCount = 0;
+
+    for (const ev of evaluations) {
+      if (!ev.studentId) continue;
+      const ctMark = Number(ev.ctMark) || 0;
+      const assnMark = Number(ev.assnMark) || 0;
+      const projMark = Number(ev.projMark) || 0;
+      const attMark = Number(ev.attMark) || 0;
+      const midtermMark = Number(ev.midtermMark) || 0;
+      const finalExamMark = Number(ev.finalExamMark) || 0;
+      const totalScore = ev.totalScore !== undefined
+        ? Number(ev.totalScore)
+        : Math.min(100, Math.round((ctMark + assnMark + projMark + attMark + midtermMark + finalExamMark) * 100) / 100);
+      const computed = calcLetterAndGpa(totalScore);
+      const letterGrade = ev.letterGrade || computed.grade;
+      const gradePoint = ev.gradePoint !== undefined ? Number(ev.gradePoint) : computed.gpa;
+
+      await client.query(`
+        INSERT INTO student_transcripts (
+          id, student_id, course_id, semester,
+          ct_mark, assn_mark, proj_mark, att_mark, midterm_mark, final_exam_mark,
+          total_score, letter_grade, grade_point
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+        ON CONFLICT (student_id, course_id)
+        DO UPDATE SET
+          semester = EXCLUDED.semester,
+          ct_mark = EXCLUDED.ct_mark,
+          assn_mark = EXCLUDED.assn_mark,
+          proj_mark = EXCLUDED.proj_mark,
+          att_mark = EXCLUDED.att_mark,
+          midterm_mark = EXCLUDED.midterm_mark,
+          final_exam_mark = EXCLUDED.final_exam_mark,
+          total_score = EXCLUDED.total_score,
+          letter_grade = EXCLUDED.letter_grade,
+          grade_point = EXCLUDED.grade_point
+      `, [
+        genId(),
+        ev.studentId,
+        resolvedCourseId,
+        resolvedSemester,
+        ctMark,
+        assnMark,
+        projMark,
+        attMark,
+        midtermMark,
+        finalExamMark,
+        totalScore,
+        letterGrade,
+        gradePoint,
+      ]);
+      savedCount++;
+    }
+
+    await client.query("COMMIT");
+    sendSuccess(res, { savedCount, courseId: resolvedCourseId, semester: resolvedSemester }, `Published final transcript grades for ${savedCount} students.`);
+  } catch (err: any) {
+    await client.query("ROLLBACK");
+    sendError(res, err.message);
+  } finally {
+    client.release();
   }
 };
 

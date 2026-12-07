@@ -54,12 +54,13 @@ export default function CalendarView({ role, teacherId, studentBatchId }: Calend
   // Filter classrooms dynamically based on role and authenticated user
   const visibleClassrooms = useMemo(() => {
     const user = typeof window !== "undefined" ? authStorage.getUser() : null;
-    const activeTeacherId = teacherId || user?.id || "teacher-1";
+    const activeTeacherId = user?.role?.toLowerCase() === "teacher" ? user.id : (teacherId || user?.id);
+    const activeBatchId = user?.batch_id || user?.batchId || studentBatchId;
 
     return classrooms.filter(c => {
       if (role === "Admin") return true;
-      if (role === "Teacher") return c.teacherId === activeTeacherId || c.teacherId === "teacher-1" || !teacherId;
-      if (role === "Student") return c.batchId === studentBatchId;
+      if (role === "Teacher") return !activeTeacherId || c.teacherId === activeTeacherId;
+      if (role === "Student") return !activeBatchId || c.batchId === activeBatchId;
       return false;
     });
   }, [classrooms, role, teacherId, studentBatchId]);

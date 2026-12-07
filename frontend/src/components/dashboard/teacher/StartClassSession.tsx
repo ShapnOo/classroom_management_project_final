@@ -90,10 +90,11 @@ export default function StartClassSession() {
 
   const finalTopicName = topic === "Other / Custom" ? customTopic : topic;
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!selectedView || !finalTopicName) return;
-    const sessionId = Date.now().toString(36);
-    addClassSession({
+    const sessionId = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const savedSessionId = await addClassSession({
+      id: sessionId,
       classroomId: selectedId,
       date: new Date().toISOString().split("T")[0],
       topicCovered: finalTopicName,
@@ -101,15 +102,17 @@ export default function StartClassSession() {
       duration,
       conductedAt: new Date().toISOString(),
     });
-    // Save attendance
-    Object.entries(attendance).forEach(([studentId, status]) => {
-      upsertAttendance(sessionId, selectedId, studentId, status);
-    });
+    // Save attendance after session exists in PostgreSQL
+    await Promise.all(
+      Object.entries(attendance).map(([studentId, status]) =>
+        upsertAttendance(savedSessionId, selectedId, studentId, status)
+      )
+    );
     // Increment completed count
-    updateClassroom(selectedId, {
+    await updateClassroom(selectedId, {
       classesCompleted: selectedView.classroom.classesCompleted + 1
     });
-    setNewSessionId(sessionId);
+    setNewSessionId(savedSessionId);
     setSaved(true);
     setStep("done");
   };

@@ -73,7 +73,7 @@ export default function DepartmentsPage() {
         setToastMessage(`Degree Program '${progForm.name}' created successfully!`);
       }
       setIsProgModalOpen(false);
-      await fetchPrograms();
+      await fetchPrograms(true);
     } catch (err: any) {
       alert(err.message || "Failed to save degree program");
     } finally {
@@ -88,7 +88,7 @@ export default function DepartmentsPage() {
     try {
       await api.deleteProgram(id);
       setToastMessage(`Degree Program '${name}' deleted successfully.`);
-      await fetchPrograms();
+      await fetchPrograms(true);
     } catch (err: any) {
       alert(err.message || "Failed to delete degree program");
     } finally {
@@ -126,7 +126,7 @@ export default function DepartmentsPage() {
         setToastMessage(`Department '${deptForm.name}' created under program successfully!`);
       }
       setIsDeptModalOpen(false);
-      await Promise.all([fetchDepartments(), fetchPrograms()]);
+      await Promise.all([fetchDepartments(true), fetchPrograms(true)]);
     } catch (err: any) {
       alert(err.message || "Failed to save department");
     } finally {
@@ -141,7 +141,7 @@ export default function DepartmentsPage() {
     try {
       await api.deleteDepartment(id);
       setToastMessage(`Department '${name}' deleted successfully.`);
-      await Promise.all([fetchDepartments(), fetchPrograms()]);
+      await Promise.all([fetchDepartments(true), fetchPrograms(true)]);
     } catch (err: any) {
       alert(err.message || "Failed to delete department");
     } finally {

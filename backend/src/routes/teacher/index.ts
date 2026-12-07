@@ -16,7 +16,7 @@ import {
   getAssignments, createAssignment, updateAssignment, deleteAssignment,
   getAssignmentSubmissions,
   getTests, createTest, updateTest, deleteTest,
-  getResults, saveGradeRecord,
+  getResults, saveGradeRecord, publishCourseEvaluation,
   getMaterials, createMaterial, deleteMaterial,
   getSlideState, saveSlideState, getAllSlideStates
 } from "../../controllers/admin/activities.controller.js";
@@ -58,6 +58,7 @@ router.delete("/tests/:id", deleteTest);
 
 router.get("/results", getResults);
 router.post("/results", saveGradeRecord);
+router.post("/evaluation/publish", publishCourseEvaluation);
 
 router.get("/materials", getMaterials);
 router.post("/materials", createMaterial);

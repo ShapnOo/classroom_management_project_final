@@ -52,9 +52,9 @@ export default function StudentResults() {
 
   const transcripts = resultsData?.transcripts || [];
   const semesterBreakdown = resultsData?.semesterBreakdown || [];
-  const cgpa = resultsData?.cgpa || 3.85;
-  const totalCredits = resultsData?.totalCreditsCompleted || 78;
-  const totalCourses = resultsData?.totalCoursesCompleted || transcripts.length || 20;
+  const cgpa = resultsData?.cgpa !== undefined ? Number(resultsData.cgpa).toFixed(2) : "0.00";
+  const totalCredits = resultsData?.totalCreditsCompleted ?? 0;
+  const totalCourses = resultsData?.totalCoursesCompleted ?? transcripts.length;
 
   const availableSemesters = useMemo(() => {
     const sems = new Set<string>();
@@ -142,7 +142,13 @@ export default function StudentResults() {
             </div>
             <p className="text-[11px] text-emerald-400 font-semibold pt-1 flex items-center gap-1">
               <Sparkles className="w-3.5 h-3.5" />
-              First Class with Distinction
+              {totalCourses === 0
+                ? "1st Semester In Progress"
+                : Number(cgpa) >= 3.75
+                  ? "First Class with Distinction"
+                  : Number(cgpa) >= 3.5
+                    ? "First Class"
+                    : "Good Academic Standing"}
             </p>
           </div>
           <div className="w-14 h-14 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center text-amber-400">

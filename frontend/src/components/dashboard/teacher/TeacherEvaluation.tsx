@@ -3,6 +3,7 @@
 import { useState, useCallback, useEffect } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { useStore } from "@/lib/store";
+import { api } from "@/lib/api";
 import Link from "next/link";
 import {
   ArrowLeft, Users, Search, Download, CheckCircle2,
@@ -459,6 +460,40 @@ function TeacherEvaluationBody({ classrooms, initialClassroomId }: { classrooms:
     }));
   };
 
+  const [isPublishing, setIsPublishing] = useState(false);
+  const [publishedToast, setPublishedToast] = useState<string | null>(null);
+
+  const handlePublishTranscript = async () => {
+    if (!selectedClassId || !selectedClass) return;
+    const allEvaluated = gradeData();
+    if (allEvaluated.length === 0) return;
+
+    setIsPublishing(true);
+    try {
+      const res = await api.publishCourseEvaluation({
+        classroomId: selectedClassId,
+        evaluations: allEvaluated.map((s) => ({
+          studentId: s.id,
+          ctMark: Number(s.ctMark) || 0,
+          assnMark: Number(s.assnMark) || 0,
+          projMark: Number(s.projMark) || 0,
+          attMark: Number(s.attMark) || 0,
+          midtermMark: Number(s.midtermMark) || 0,
+          finalExamMark: Number(s.finalExamMark) || 0,
+          totalScore: Number(s.totalScore) || 0,
+          letterGrade: s.grade,
+          gradePoint: Number(s.gpa) || 0,
+        })),
+      });
+      setPublishedToast(`Published official transcript grades for ${res.savedCount || allEvaluated.length} students in ${selectedClass.code}!`);
+      setTimeout(() => setPublishedToast(null), 4000);
+    } catch (err: any) {
+      alert(err.message || "Failed to publish transcript grades.");
+    } finally {
+      setIsPublishing(false);
+    }
+  };
+
   // CSV Export Helper
   const handleExportCSV = () => {
     if (!selectedClass) return;
@@ -566,11 +601,17 @@ function TeacherEvaluationBody({ classrooms, initialClassroomId }: { classrooms:
   return (
     <div className="space-y-4 animate-in fade-in duration-300 pb-12 w-full text-xs">
       
-      {/* Policy Saved Toast */}
+      {/* Policy / Transcript Saved Toast */}
       {policySavedToast && (
         <div className="bg-emerald-600 text-white px-3.5 py-2 rounded-xl flex items-center gap-2 text-[11px] shadow-sm animate-in slide-in-from-top-2">
           <CheckCircle2 className="w-4 h-4 text-white shrink-0" />
           <span className="font-bold">Grading policy saved successfully for {selectedClass?.code}!</span>
+        </div>
+      )}
+      {publishedToast && (
+        <div className="bg-emerald-700 text-white px-3.5 py-2 rounded-xl flex items-center gap-2 text-[11px] shadow-sm animate-in slide-in-from-top-2">
+          <CheckCircle2 className="w-4 h-4 text-white shrink-0" />
+          <span className="font-bold">{publishedToast}</span>
         </div>
       )}
 
@@ -598,18 +639,26 @@ function TeacherEvaluationBody({ classrooms, initialClassroomId }: { classrooms:
         </div>
 
         {/* Header Action Buttons */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => setShowPolicyModal(true)}
-            className="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-800 rounded-lg text-[11px] font-bold transition-colors flex items-center gap-1.5 border border-slate-200 shadow-2xs"
+            className="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-800 rounded-lg text-[11px] font-bold transition-colors flex items-center gap-1.5 border border-slate-200 shadow-2xs cursor-pointer"
           >
             <Sliders className="w-3.5 h-3.5 text-slate-500" /> Customize Policy Weights
           </button>
           <button
             onClick={handleExportCSV}
-            className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-[11px] font-bold transition-colors flex items-center gap-1.5 shadow-2xs"
+            className="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-800 rounded-lg text-[11px] font-bold transition-colors flex items-center gap-1.5 border border-slate-200 shadow-2xs cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5" /> Export CSV
+            <Download className="w-3.5 h-3.5 text-slate-500" /> Export CSV
+          </button>
+          <button
+            onClick={handlePublishTranscript}
+            disabled={isPublishing}
+            className="px-3.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-[11px] font-bold transition-colors flex items-center gap-1.5 shadow-2xs disabled:opacity-60 cursor-pointer"
+          >
+            <Save className="w-3.5 h-3.5" />
+            <span>{isPublishing ? "Publishing..." : "Publish Final Transcript"}</span>
           </button>
         </div>
       </div>

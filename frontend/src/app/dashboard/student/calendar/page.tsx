@@ -1,5 +1,4 @@
 import CalendarView from "@/components/dashboard/shared/CalendarView";
-import { CURRENT_STUDENT_BATCH_ID } from "@/lib/seedData";
 import { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -8,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function StudentCalendarPage() {
-  return <CalendarView role="Student" studentBatchId={CURRENT_STUDENT_BATCH_ID} />;
+  return <CalendarView role="Student" />;
 }

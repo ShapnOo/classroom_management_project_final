@@ -715,10 +715,11 @@ export default function TeacherClassroomDetail({ classroomId }: TeacherClassroom
       confirmLabel: "Yes, Save Attendance",
       onConfirm: async () => {
         setConfirmDialog((prev) => ({ ...prev, isOpen: false }));
-        const newSessionId = Date.now().toString(36);
+        const newSessionId = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
-        // 1. Add Class Session record
-        addClassSession({
+        // 1. Add Class Session record first so FK exists in PostgreSQL
+        const savedSessionId = await addClassSession({
+          id: newSessionId,
           classroomId: cls.id,
           date: finalDate,
           topicCovered: finalTopic,
@@ -728,12 +729,14 @@ export default function TeacherClassroomDetail({ classroomId }: TeacherClassroom
         });
 
         // 2. Save Attendance Records for all enrolled students
-        Object.entries(attendanceMap).forEach(([studentId, status]) => {
-          upsertAttendance(newSessionId, cls.id, studentId, status);
-        });
+        await Promise.all(
+          Object.entries(attendanceMap).map(([studentId, status]) =>
+            upsertAttendance(savedSessionId, cls.id, studentId, status)
+          )
+        );
 
         // 3. Increment Classes Completed for Classroom
-        updateClassroom(cls.id, {
+        await updateClassroom(cls.id, {
           classesCompleted: (cls.classesCompleted || 0) + 1,
         });
 

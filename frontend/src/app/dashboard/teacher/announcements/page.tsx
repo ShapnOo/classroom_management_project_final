@@ -1,13 +1,23 @@
-import AnnouncementsManager from "@/components/dashboard/shared/AnnouncementsManager";
-import { CURRENT_TEACHER_ID } from "@/lib/seedData";
-import { Metadata } from "next";
+"use client";
 
-export const metadata: Metadata = {
-  title: "Announcements | Teacher",
-  description: "View and manage announcements",
-};
+import { useEffect, useState } from "react";
+import AnnouncementsManager from "@/components/dashboard/shared/AnnouncementsManager";
+import { authStorage } from "@/lib/api";
+import { CURRENT_TEACHER_ID } from "@/lib/seedData";
 
 export default function TeacherAnnouncementsPage() {
-  // In a real app, author ID and Name would come from the auth session.
-  return <AnnouncementsManager role="Teacher" authorId={CURRENT_TEACHER_ID} authorName="Prof. Dr. Shamim Al Mamun" />;
+  const [user, setUser] = useState<{ id: string; name: string } | null>(null);
+
+  useEffect(() => {
+    const u = authStorage.getUser();
+    if (u) setUser({ id: u.id, name: u.name });
+  }, []);
+
+  return (
+    <AnnouncementsManager
+      role="Teacher"
+      authorId={user?.id || CURRENT_TEACHER_ID}
+      authorName={user?.name || "Faculty Member"}
+    />
+  );
 }

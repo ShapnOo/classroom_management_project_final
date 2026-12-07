@@ -128,7 +128,7 @@ type AppActions = {
   updateTest: (id: string, t: Partial<Test>) => Promise<void>;
   deleteTest: (id: string) => Promise<void>;
   // Class Sessions
-  addClassSession: (s: Omit<ClassSession, "id">) => Promise<void>;
+  addClassSession: (s: Omit<ClassSession, "id"> & { id?: string }) => Promise<string>;
   updateClassSession: (id: string, s: Partial<ClassSession>) => void;
   deleteClassSession: (id: string) => void;
   // Attendance Records
@@ -694,6 +694,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const addClassroom = (c: Omit<Classroom, "id">): string => {
     const id = genId();
     update("classrooms", prev => [...prev, { ...c, id }]);
+    invalidateCache("classrooms");
     api.createClassroom({ ...c, id } as any).catch(console.error);
     return id;
   };
@@ -767,14 +768,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   // ── ClassSession CRUD ──
-  const addClassSession = async (s: Omit<ClassSession, "id">) => {
-    const tempId = genId();
-    update("classSessions", prev => [...prev, { ...s, id: tempId }]);
+  const addClassSession = async (s: Omit<ClassSession, "id"> & { id?: string }): Promise<string> => {
+    const targetId = s.id || genId();
+    update("classSessions", prev => [...prev, { ...s, id: targetId }]);
+    invalidateCache("classSessions");
     try {
-      const created = await api.createClassSession(s);
-      update("classSessions", prev => prev.map(x => x.id === tempId ? created : x));
+      const created = await api.createClassSession({ ...s, id: targetId });
+      update("classSessions", prev => prev.map(x => x.id === targetId ? created : x));
+      return created.id || targetId;
     } catch (e) {
       console.error("Failed to save class session to backend:", e);
+      return targetId;
     }
   };
   const updateClassSession = (id: string, s: Partial<ClassSession>) =>
