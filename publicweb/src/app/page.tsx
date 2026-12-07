@@ -7,6 +7,7 @@ import {
   ArrowRight,
   ExternalLink,
   ChevronRight,
+  ChevronDown,
   Calendar,
   MapPin,
   Mail,
@@ -14,124 +15,284 @@ import {
   FileCheck,
   GraduationCap,
   Fingerprint,
-  RotateCw,
-  Pause,
-  Play,
-  Layers,
-  Globe,
-  Cpu,
+  BookOpen,
   CheckCircle2,
-  Lock,
-  Move,
-  RotateCcw,
-  Sparkles,
+  Building2,
+  Clock,
+  FileText,
+  HelpCircle,
+  Users,
 } from "lucide-react";
-import { useState, useEffect } from "react";
-import { motion } from "framer-motion";
+import { useState, useEffect, useRef, useMemo } from "react";
+import { motion, useScroll, useTransform } from "framer-motion";
 import { api } from "@/lib/api";
-import CampusSpatialCanvas from "@/components/spatial/CampusSpatialCanvas";
 import SpatialTiltCard from "@/components/spatial/SpatialTiltCard";
+import CampusScrollStage from "@/components/spatial/CampusScrollStage";
+import Campus3DMonumentCanvas from "@/components/spatial/Campus3DMonumentCanvas";
 
 const LMS_LOGIN_URL = process.env.NEXT_PUBLIC_LMS_URL
   ? `${process.env.NEXT_PUBLIC_LMS_URL}/auth/login`
   : "http://localhost:3000/auth/login";
 
+type FacultyKey = "engineering" | "science" | "business";
+type NoticeCategory = "All" | "Admissions" | "Academic" | "Examinations";
+
+const FACULTIES: Record<
+  FacultyKey,
+  {
+    label: string;
+    deanOffice: string;
+    programs: Array<{
+      code: string;
+      name: string;
+      degree: string;
+      duration: string;
+      credits: string;
+      seats: string;
+    }>;
+  }
+> = {
+  engineering: {
+    label: "Engineering & Computing",
+    deanOffice: "Faculty of Mathematical & Computing Sciences",
+    programs: [
+      {
+        code: "CSE",
+        name: "Computer Science & Engineering",
+        degree: "B.Sc. (Hons.)",
+        duration: "4 Years • 8 Semesters",
+        credits: "160 Credits",
+        seats: "55 Seats",
+      },
+      {
+        code: "IIT",
+        name: "Information Technology",
+        degree: "B.Sc. (Hons.)",
+        duration: "4 Years • 8 Semesters",
+        credits: "156 Credits",
+        seats: "50 Seats",
+      },
+      {
+        code: "DATA",
+        name: "Applied Data Science & AI",
+        degree: "M.Sc. / Honours Track",
+        duration: "2–4 Years",
+        credits: "148 Credits",
+        seats: "40 Seats",
+      },
+    ],
+  },
+  science: {
+    label: "Physical Sciences",
+    deanOffice: "Faculty of Mathematical & Physical Sciences",
+    programs: [
+      {
+        code: "MATH",
+        name: "Mathematics & Computational Modelling",
+        degree: "B.Sc. (Hons.)",
+        duration: "4 Years • 8 Semesters",
+        credits: "144 Credits",
+        seats: "65 Seats",
+      },
+      {
+        code: "STAT",
+        name: "Statistics & Data Science",
+        degree: "B.Sc. (Hons.)",
+        duration: "4 Years • 8 Semesters",
+        credits: "146 Credits",
+        seats: "60 Seats",
+      },
+      {
+        code: "PHYS",
+        name: "Applied Physics & Electronics",
+        degree: "B.Sc. (Hons.)",
+        duration: "4 Years • 8 Semesters",
+        credits: "152 Credits",
+        seats: "60 Seats",
+      },
+    ],
+  },
+  business: {
+    label: "Business & Social Sciences",
+    deanOffice: "Faculty of Business Studies & Social Sciences",
+    programs: [
+      {
+        code: "IBA",
+        name: "Business Administration (IBA-JU)",
+        degree: "BBA (Hons.)",
+        duration: "4 Years • 8 Semesters",
+        credits: "132 Credits",
+        seats: "50 Seats",
+      },
+      {
+        code: "ECON",
+        name: "Economics & Econometrics",
+        degree: "BSS (Hons.)",
+        duration: "4 Years • 8 Semesters",
+        credits: "136 Credits",
+        seats: "70 Seats",
+      },
+      {
+        code: "FIN",
+        name: "Finance & Banking",
+        degree: "BBA (Hons.)",
+        duration: "4 Years • 8 Semesters",
+        credits: "130 Credits",
+        seats: "50 Seats",
+      },
+    ],
+  },
+};
+
 const ONBOARDING_STEPS = [
   {
-    step: "01",
-    title: "Admission Roll & 2FA Verification",
-    desc: "Lookup allocated seat via University Roll & Email, then authenticate with instant 2FA OTP.",
+    num: "01",
+    title: "Admission Seat Verification",
+    desc: "Verify your allocated roll number, institutional email, and contact number against the Registrar admission roster.",
   },
   {
-    step: "02",
-    title: "Bio-Data & 6 Statutory Documents",
-    desc: "Submit guardian records, NID/Birth Certificate, transcripts, and photo specimen securely.",
+    num: "02",
+    title: "2FA Identity Confirmation",
+    desc: "Confirm your one-time verification code to unlock your personal academic dossier securely.",
   },
   {
-    step: "03",
-    title: "Registrar Clearance & LMS Access",
-    desc: "Receive central verification approval and unlock live classroom slides, tests & transcripts.",
+    num: "03",
+    title: "Bio-Data & Document Upload",
+    desc: "Complete guardian particulars, addresses, and upload all 6 required scanned statutory documents.",
+  },
+  {
+    num: "04",
+    title: "Registrar Clearance & LMS",
+    desc: "Once reviewed by the Admissions Desk, sign in to access class slides, schedules, assignments, and grades.",
   },
 ];
 
-const DEPT_SPOTLIGHTS = [
+const CALENDAR_MILESTONES = [
   {
-    code: "CSE",
-    name: "Computer Science & Engineering",
-    highlight: "AI Systems, Distributed DBs & Live Slide Telemetry",
+    date: "Nov 06 – Nov 20, 2026",
+    title: "Online Verification & Document Window",
+    venue: "Central Admissions Portal",
+    tag: "Active Now",
   },
   {
-    code: "IIT",
-    name: "Institute of Information Technology",
-    highlight: "Software Architecture, Cloud & Verification Labs",
+    date: "Nov 28, 2026",
+    title: "Freshmen Orientation & Welcome Ceremony",
+    venue: "Zahir Raihan Auditorium",
+    tag: "Upcoming",
   },
   {
-    code: "DATA",
-    name: "Data Science & Analytics",
-    highlight: "Machine Learning Workflows & Statistical Research",
+    date: "Dec 01, 2026",
+    title: "Commencement of Semester Lectures",
+    venue: "Respective Academic Buildings",
+    tag: "Scheduled",
+  },
+  {
+    date: "Jan 18 – Jan 26, 2027",
+    title: "Mid-Term Continuous Examinations",
+    venue: "Departmental Exam Halls",
+    tag: "Academic",
+  },
+];
+
+const FAQS = [
+  {
+    q: "Which 6 documents are required during candidate verification?",
+    a: "You will need to upload: (1) Recent formal passport-size photograph, (2) Applicant signature specimen, (3) SSC/equivalent certificate & marksheet, (4) HSC/equivalent certificate & marksheet, (5) University admission test admit card, and (6) National ID or digital birth certificate.",
+  },
+  {
+    q: "What happens if I did not receive my OTP code immediately?",
+    a: "During admission verification, a one-time passcode is issued to your registered institutional email/phone. Check your spam folder or verify your exact roll number with the Admissions Desk (admission@juniv.edu).",
+  },
+  {
+    q: "How long does Registrar clearance take before I can log in to the LMS?",
+    a: "Most complete submissions are reviewed by departmental administrators within 1–2 working days. Once approved, you can sign in immediately on the LMS portal using the institutional email and password you created.",
+  },
+  {
+    q: "Can I update my emergency contact or address after onboarding?",
+    a: "Yes. After logging in to your Student Portal, open My Profile or Account Settings to view your Digital Student ID and keep your phone number, emergency contact, and residential address up to date.",
   },
 ];
 
 const DEFAULT_NOTICES = [
   {
     id: "NTC-ADM-01",
+    category: "Admissions" as const,
     ref: "JU/REG/ADM/2026/102",
     date: "Nov 06, 2026",
     title:
       "Mandatory Online E-Verification & Document Submission for Admitted Students (Session 2026)",
-    desc: "All students allocated admission seats across university faculties must authenticate their Student ID / Roll Number and submit digital documents through this portal.",
+    desc: "All candidates allocated admission seats across university faculties must authenticate their Student ID / Roll Number and submit scanned statutory documents through this portal.",
     link: "/onboarding",
   },
   {
     id: "NTC-ACAD-02",
+    category: "Academic" as const,
     ref: "JU/REG/ACAD/2026/044",
     date: "Nov 04, 2026",
-    title:
-      "Central Freshmen Orientation Ceremony & Commencement of Academic Semester Classes",
+    title: "Central Freshmen Orientation Ceremony & Commencement of Semester Classes",
     desc: "Orientation ceremony for incoming freshmen will be held at Zahir Raihan Auditorium followed by departmental class inaugurations as per the academic calendar.",
-    link: "#contact",
+    link: "#admissions",
   },
   {
     id: "NTC-EXAM-03",
+    category: "Examinations" as const,
     ref: "JU/COE/EXAM/2026/088",
     date: "Oct 30, 2026",
     title: "Semester Final Examination Registration & Digital Admit Card Issuance",
-    desc: "Eligible students are advised to confirm their semester course registrations and clear dues to download authenticated digital admit cards on the LMS portal.",
+    desc: "Eligible students are advised to confirm their semester course registrations and clear hall/library dues to download authenticated digital admit cards on the LMS portal.",
     link: LMS_LOGIN_URL,
   },
   {
     id: "NTC-ACAD-04",
+    category: "Academic" as const,
     ref: "JU/REG/GEN/2026/019",
     date: "Oct 25, 2026",
-    title: "Central Library E-Resource Access & Campus High-Speed Network Credentials",
-    desc: "Registered students can activate institutional credentials to access global e-journals, digital archives, and campus-wide optical fiber network services.",
-    link: "#ecosystem",
+    title: "Central Library E-Resource Access & Campus Network Credentials",
+    desc: "Registered students can activate institutional credentials to access international e-journals, digital thesis archives, and campus optical fiber Wi-Fi services.",
+    link: "#contact",
   },
 ];
 
 export default function PublicWebLandingPage() {
   const router = useRouter();
+  const heroRef = useRef<HTMLElement>(null);
   const [quickRollNo, setQuickRollNo] = useState("");
-  const [isCardFlipped, setIsCardFlipped] = useState(false);
-  const [motionPaused, setMotionPaused] = useState(false);
-  const [activeHub, setActiveHub] = useState("CSE • Computing");
-  const [activeOnboardIdx, setActiveOnboardIdx] = useState(0);
-  const [activeDeptIdx, setActiveDeptIdx] = useState(0);
-  const [bentoResetKey, setBentoResetKey] = useState(0);
+  const [activeFaculty, setActiveFaculty] = useState<FacultyKey>("engineering");
+  const [noticeFilter, setNoticeFilter] = useState<NoticeCategory>("All");
+  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
+  const [reducedMotion, setReducedMotion] = useState(false);
+
   const [stats, setStats] = useState({
     programs: 12,
     departments: 15,
     batches: 5,
     students: 100,
   });
-  const [notices, setNotices] = useState(DEFAULT_NOTICES);
+  const [notices, setNotices] = useState<
+    Array<{
+      id: string;
+      category: NoticeCategory;
+      ref: string;
+      date: string;
+      title: string;
+      desc: string;
+      link: string;
+    }>
+  >(DEFAULT_NOTICES);
+
+  const { scrollYProgress: heroScroll } = useScroll({
+    target: heroRef,
+    offset: ["start start", "end start"],
+  });
+  const heroBgY = useTransform(heroScroll, [0, 1], [0, 90]);
+  const heroBgScale = useTransform(heroScroll, [0, 1], [1.02, 1.1]);
 
   useEffect(() => {
     if (
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches
     ) {
-      setMotionPaused(true);
+      setReducedMotion(true);
     }
 
     api
@@ -149,7 +310,14 @@ export default function PublicWebLandingPage() {
         if (Array.isArray(d?.notices) && d.notices.length > 0) {
           const remote = d.notices.slice(0, 4).map((n: any, idx: number) => ({
             id: n.id || `REMOTE-${idx}`,
-            ref: n.priority ? `PRIORITY: ${String(n.priority).toUpperCase()}` : "JU/NOTICE/2026",
+            category:
+              (n.title || "").toLowerCase().includes("exam")
+                ? ("Examinations" as const)
+                : (n.title || "").toLowerCase().includes("admission") ||
+                  (n.title || "").toLowerCase().includes("onboarding")
+                ? ("Admissions" as const)
+                : ("Academic" as const),
+            ref: n.priority ? `PRIORITY: ${String(n.priority).toUpperCase()}` : "JU/REG/2026",
             date: n.date
               ? new Date(n.date).toLocaleDateString("en-US", {
                   month: "short",
@@ -158,7 +326,7 @@ export default function PublicWebLandingPage() {
                 })
               : "Session 2026",
             title: n.title,
-            desc: n.content || n.description || "Official campus notice published via registrar desk.",
+            desc: n.content || n.description || "Official circular published by Registrar Office.",
             link: "/onboarding",
           }));
           setNotices(remote);
@@ -167,6 +335,11 @@ export default function PublicWebLandingPage() {
       .catch(() => {});
   }, []);
 
+  const filteredNotices = useMemo(() => {
+    if (noticeFilter === "All") return notices;
+    return notices.filter((n) => n.category === noticeFilter);
+  }, [notices, noticeFilter]);
+
   const handleQuickVerify = (e: React.FormEvent) => {
     e.preventDefault();
     if (!quickRollNo.trim()) return;
@@ -174,635 +347,672 @@ export default function PublicWebLandingPage() {
   };
 
   return (
-    <div className="relative min-h-screen bg-[#030914] text-slate-100 overflow-x-clip">
-      {/* ── Ambient Atmospheric Gradients & Live 3D Lattice Canvas ── */}
-      <div
-        aria-hidden="true"
-        className="fixed inset-0 pointer-events-none"
-        style={{
-          background:
-            "radial-gradient(circle at 75% 24%, rgba(16,185,129,0.16), transparent 48%), radial-gradient(circle at 18% 42%, rgba(56,189,248,0.12), transparent 46%), radial-gradient(circle at 55% 85%, rgba(99,102,241,0.12), transparent 50%)",
-        }}
-      />
-      <CampusSpatialCanvas mode="backdrop" paused={motionPaused} />
+    <div className="min-h-screen bg-[#fafaf9] text-slate-900 overflow-x-clip">
+      {/* ── 1. ARCHITECTURAL PHOTOGRAPHIC HERO WITH 3D DEPTH & PARALLAX ── */}
+      <section
+        ref={heroRef}
+        className="relative overflow-hidden bg-emerald-950 text-white border-b border-slate-200"
+      >
+        {/* Parallax Campus Architecture Backdrop */}
+        <motion.div
+          aria-hidden="true"
+          style={{
+            y: reducedMotion ? 0 : heroBgY,
+            scale: reducedMotion ? 1 : heroBgScale,
+          }}
+          className="absolute inset-0 pointer-events-none"
+        >
+          <img
+            src="/images/ju-campus-hero.jpg"
+            alt=""
+            className="w-full h-full object-cover object-center opacity-55"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#041f17]/95 via-[#062e22]/85 to-[#06261d]/65" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#031610]/80 via-transparent to-transparent" />
+        </motion.div>
 
-      {/* ── 1. INTERACTIVE 3D HERO SECTION ── */}
-      <section className="relative z-10 pt-10 pb-14 sm:pt-16 sm:pb-20 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-          {/* LEFT EDITORIAL COLUMN */}
-          <motion.div
-            initial={motionPaused ? false : { opacity: 0, x: -18 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.55 }}
-            className="lg:col-span-6 space-y-6 text-left"
-          >
-            <div className="space-y-4">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-400/30 text-[11px] font-bold text-emerald-300 tracking-wider uppercase backdrop-blur-md">
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20 lg:py-24">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+            {/* LEFT EDITORIAL COLUMN */}
+            <motion.div
+              initial={reducedMotion ? false : { opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.55 }}
+              className="lg:col-span-6 space-y-6"
+            >
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/20 text-[11px] font-bold text-emerald-200 tracking-wider uppercase backdrop-blur-md">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                <span>Jahangirnagar University • Spatial Portal 2026</span>
+                <span>Central Academic &amp; Admissions Portal • Session 2026</span>
               </div>
 
-              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight leading-[1.06]">
+              <h1 className="text-3xl sm:text-5xl lg:text-[3.25rem] font-black text-white tracking-tight leading-[1.08]">
                 Student Identity <br />
-                <span className="bg-gradient-to-r from-emerald-300 via-teal-200 to-sky-300 bg-clip-text text-transparent">
-                  Verification &amp; 3D Hub
-                </span>
+                <span className="text-emerald-300">Verification &amp; Campus Access</span>
               </h1>
 
-              <p className="text-sm sm:text-base font-bold text-slate-200">
-                Central Admissions Directorate &amp; Academic Cloud Gateway
+              <p className="text-sm sm:text-base text-slate-200/95 leading-relaxed max-w-xl">
+                The official online gateway of Jahangirnagar University for admitted candidates. Confirm your seat allocation, submit statutory academic documents, and activate your Learning Management System account in minutes.
               </p>
 
-              <p className="text-xs sm:text-sm text-slate-300/90 leading-relaxed max-w-lg">
-                Authenticate your university seat allocation, verify statutory documents in real time, and unlock interactive live classrooms, transcripts, and syllabus telemetry on a unified 2026 spatial platform.
-              </p>
-            </div>
-
-            {/* Trust Badges */}
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.06] text-emerald-300 font-semibold border border-white/15 backdrop-blur-md">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Statutory 2FA Verification</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.06] text-slate-200 font-semibold border border-white/15 backdrop-blur-md">
-                <FileCheck className="w-3.5 h-3.5 text-sky-400" />
-                <span>6-Doc Encrypted Vault</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.06] text-slate-200 font-semibold border border-white/15 backdrop-blur-md">
-                <GraduationCap className="w-3.5 h-3.5 text-teal-400" />
-                <span>Instant LMS Clearance</span>
-              </span>
-            </div>
-
-            {/* Action CTAs */}
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <Link
-                href="/onboarding"
-                className="inline-flex items-center gap-2 px-5 py-3 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 rounded-xl text-xs font-extrabold transition-all shadow-lg shadow-emerald-500/25 cursor-pointer"
-              >
-                <span>Begin Candidate Verification</span>
-                <ArrowRight className="w-4 h-4" />
-              </Link>
-
-              <a
-                href={LMS_LOGIN_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-4 py-3 bg-white/[0.07] hover:bg-white/[0.14] text-white border border-white/15 rounded-xl text-xs font-bold transition-all backdrop-blur-md cursor-pointer"
-              >
-                <span>Student / Faculty LMS Login</span>
-                <ExternalLink className="w-3.5 h-3.5 text-emerald-300" />
-              </a>
-            </div>
-          </motion.div>
-
-          {/* RIGHT 3D HOLOGRAPHIC FLIP-CARD TERMINAL */}
-          <motion.div
-            initial={motionPaused ? false : { opacity: 0, x: 18 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.6, delay: 0.1 }}
-            className="lg:col-span-6 relative"
-          >
-            <div className="flex items-center justify-between mb-2.5 px-1 text-[11px] text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-mono">
-                <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-                Move pointer to tilt in 3D
-              </span>
-              <button
-                type="button"
-                onClick={() => setIsCardFlipped((f) => !f)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/15 text-emerald-300 font-bold transition-colors cursor-pointer"
-              >
-                <RotateCw className="w-3 h-3" />
-                <span>{isCardFlipped ? "Flip to Front ID" : "Flip Card 180°"}</span>
-              </button>
-            </div>
-
-            <SpatialTiltCard maxTilt={11} disabled={motionPaused}>
-              <div style={{ perspective: "1400px" }} className="w-full">
-                <motion.div
-                  animate={{ rotateY: isCardFlipped ? 180 : 0 }}
-                  transition={{ type: "spring", stiffness: 180, damping: 22 }}
-                  style={{ transformStyle: "preserve-3d" }}
-                  className="relative w-full min-h-[410px]"
-                >
-                  {/* ── FRONT FACE ── */}
-                  <div
-                    style={{ backfaceVisibility: "hidden", transformStyle: "preserve-3d" }}
-                    className="relative bg-slate-900/75 text-white border border-emerald-400/35 rounded-3xl p-6 sm:p-7 backdrop-blur-2xl shadow-[0_32px_90px_-14px_rgba(0,0,0,0.85)] space-y-5 overflow-hidden"
-                  >
-                    <div className="absolute top-0 inset-x-6 h-[1.5px] bg-gradient-to-r from-transparent via-emerald-400 to-transparent" />
-
-                    {/* Card Header (3D elevated layer) */}
-                    <div
-                      className="flex items-center justify-between pb-4 border-b border-white/10"
-                      style={{ transform: "translateZ(26px)" }}
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="w-11 h-11 rounded-2xl bg-white p-1 flex items-center justify-center shadow-lg shrink-0">
-                          <img
-                            src="/JU_logo.png"
-                            alt="Jahangirnagar University Crest"
-                            className="w-full h-full object-contain"
-                          />
-                        </div>
-                        <div>
-                          <h2 className="text-xs sm:text-sm font-black tracking-tight text-white uppercase">
-                            Jahangirnagar University
-                          </h2>
-                          <p className="text-[10px] font-mono text-emerald-400 font-semibold tracking-wider uppercase">
-                            3D Digital Credential • Session 2026
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Metallic EMV Smart Chip */}
-                      <div className="w-10 h-7 rounded-md bg-gradient-to-br from-amber-200 via-amber-400 to-amber-600 border border-amber-300 shadow-sm flex items-center justify-center p-0.5 shrink-0">
-                        <div className="w-full h-full border border-amber-800/40 rounded-sm grid grid-cols-2 gap-0.5 opacity-60">
-                          <div className="border-r border-amber-800/30" />
-                          <div />
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Roll Number Terminal */}
-                    <div className="space-y-3" style={{ transform: "translateZ(34px)" }}>
-                      <label
-                        htmlFor="hero-roll-input"
-                        className="text-[11px] font-mono font-bold text-slate-300 tracking-wider uppercase flex items-center gap-1.5"
-                      >
-                        <Fingerprint className="w-3.5 h-3.5 text-emerald-400" />
-                        <span>Enter Admission Roll / Student ID</span>
-                      </label>
-
-                      <form onSubmit={handleQuickVerify} className="space-y-3">
-                        <div className="relative">
-                          <input
-                            id="hero-roll-input"
-                            type="text"
-                            value={quickRollNo}
-                            onChange={(e) => setQuickRollNo(e.target.value)}
-                            placeholder="e.g. SP26A001"
-                            className="w-full px-4 py-3 bg-white/[0.06] border border-emerald-400/40 focus:border-emerald-300 rounded-2xl text-xs sm:text-sm font-mono font-bold text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/25 transition-all uppercase tracking-wider"
-                          />
-                          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-mono font-bold text-emerald-300 bg-emerald-950/80 px-2 py-0.5 rounded border border-emerald-500/30">
-                            JU-ADM
-                          </span>
-                        </div>
-
-                        <button
-                          type="submit"
-                          className="w-full py-3 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs sm:text-sm font-extrabold rounded-2xl transition-all shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2 cursor-pointer group"
-                        >
-                          <span>Authenticate Credentials &amp; Proceed</span>
-                          <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                        </button>
-                      </form>
-                    </div>
-
-                    {/* Pass Specimen Preview */}
-                    <div
-                      className="p-4 bg-white/[0.05] border border-white/10 rounded-2xl space-y-2.5"
-                      style={{ transform: "translateZ(20px)" }}
-                    >
-                      <div className="flex items-center justify-between text-xs">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-400/30 flex items-center justify-center text-emerald-300 shrink-0">
-                            <GraduationCap className="w-5 h-5" />
-                          </div>
-                          <div>
-                            <p className="text-xs font-bold text-white leading-tight">
-                              {quickRollNo ? "Candidate Verification Ready" : "Digital Credential Vault"}
-                            </p>
-                            <p className="text-[10px] font-mono text-emerald-300">
-                              {quickRollNo ? `Roll: ${quickRollNo.toUpperCase()}` : "Instant Seat Lookup"}
-                            </p>
-                          </div>
-                        </div>
-
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 text-[10px] font-mono font-bold">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-                          Active
-                        </span>
-                      </div>
-
-                      <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[10px] text-slate-400 font-mono">
-                        <span className="tracking-widest opacity-80">|||| | |||| ||| ||||| ||||</span>
-                        <span className="text-emerald-300 font-semibold">REGISTRAR SEAL • SAVAR</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* ── BACK FACE (180° FLIPPED CRYPTOGRAPHIC SEAL) ── */}
-                  <div
-                    style={{
-                      backfaceVisibility: "hidden",
-                      transform: "rotateY(180deg)",
-                      transformStyle: "preserve-3d",
-                    }}
-                    className="absolute inset-0 bg-slate-900/85 text-white border border-sky-400/35 rounded-3xl p-6 sm:p-7 backdrop-blur-2xl shadow-[0_32px_90px_-14px_rgba(0,0,0,0.85)] flex flex-col justify-between"
-                  >
-                    <div className="space-y-4">
-                      <div className="flex items-center justify-between pb-3 border-b border-white/10">
-                        <span className="text-xs font-mono font-bold text-sky-300 uppercase tracking-wider flex items-center gap-1.5">
-                          <Lock className="w-3.5 h-3.5" /> Cryptographic Ledger Back
-                        </span>
-                        <span className="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-400/30 text-[10px] font-mono">
-                          SHA-256 VERIFIED
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-3 text-xs">
-                        <div className="p-3 rounded-xl bg-white/[0.05] border border-white/10">
-                          <p className="text-[10px] text-slate-400 uppercase font-mono">Authority</p>
-                          <p className="font-bold text-white mt-0.5">JU Registrar Desk</p>
-                        </div>
-                        <div className="p-3 rounded-xl bg-white/[0.05] border border-white/10">
-                          <p className="text-[10px] text-slate-400 uppercase font-mono">Required Docs</p>
-                          <p className="font-bold text-emerald-300 mt-0.5">6 Statutory Files</p>
-                        </div>
-                        <div className="p-3 rounded-xl bg-white/[0.05] border border-white/10">
-                          <p className="text-[10px] text-slate-400 uppercase font-mono">2FA Channel</p>
-                          <p className="font-bold text-white mt-0.5">Email + Phone OTP</p>
-                        </div>
-                        <div className="p-3 rounded-xl bg-white/[0.05] border border-white/10">
-                          <p className="text-[10px] text-slate-400 uppercase font-mono">Support</p>
-                          <p className="font-bold text-sky-300 mt-0.5">admission@juniv.edu</p>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-400/25 flex items-center justify-between gap-3 text-xs">
-                      <div>
-                        <p className="font-bold text-emerald-300">Ready to Verify?</p>
-                        <p className="text-[11px] text-slate-300">
-                          Proceed straight to step-by-step document submission.
-                        </p>
-                      </div>
-                      <Link
-                        href="/onboarding"
-                        className="px-3.5 py-2 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-xs shrink-0 hover:bg-emerald-400 transition-colors"
-                      >
-                        Start →
-                      </Link>
-                    </div>
-                  </div>
-                </motion.div>
+              <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 text-white font-medium border border-white/15 backdrop-blur-sm">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-300" />
+                  <span>Two-Factor Seat Lookup</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 text-white font-medium border border-white/15 backdrop-blur-sm">
+                  <FileCheck className="w-3.5 h-3.5 text-amber-300" />
+                  <span>6 Statutory Records</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 text-white font-medium border border-white/15 backdrop-blur-sm">
+                  <GraduationCap className="w-3.5 h-3.5 text-emerald-300" />
+                  <span>Unified LMS Credentials</span>
+                </span>
               </div>
-            </SpatialTiltCard>
-          </motion.div>
-        </div>
-      </section>
 
-      {/* ── 2. 2026 SPATIAL BENTO GRID ECOSYSTEM ── */}
-      <section
-        id="ecosystem"
-        className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 border-t border-white/10 space-y-6"
-      >
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-          <div>
-            <span className="text-[11px] font-mono font-bold uppercase tracking-widest text-emerald-400">
-              Interactive 3D Spatial Bento
-            </span>
-            <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight mt-1">
-              Academic Cloud &amp; Campus Constellation
-            </h2>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setBentoResetKey((k) => k + 1)}
-            className="self-start sm:self-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-xs font-semibold text-slate-300 cursor-pointer transition-colors"
-          >
-            <RotateCcw className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Reset Movable Tiles</span>
-          </button>
-        </div>
-
-        <div key={bentoResetKey} className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-          {/* BENTO TILE 1 (7 Cols): Grab & Spin 3D Interactive Campus Globe */}
-          <div className="lg:col-span-7">
-            <SpatialTiltCard maxTilt={5} disabled={motionPaused}>
-              <div className="h-full min-h-[340px] rounded-3xl bg-white/[0.04] border border-white/15 backdrop-blur-2xl p-5 sm:p-6 flex flex-col justify-between overflow-hidden relative shadow-2xl">
-                <div className="flex flex-wrap items-center justify-between gap-2 relative z-10">
-                  <div>
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-mono font-bold text-emerald-300 uppercase">
-                      <Globe className="w-3.5 h-3.5" /> Interactive 3D Campus Globe
-                    </span>
-                    <h3 className="text-base font-bold text-white mt-0.5">
-                      Drag to Rotate 360° • Explore Connected Nodes
-                    </h3>
-                  </div>
-                  <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[11px] font-mono font-bold text-emerald-300">
-                    {activeHub}
-                  </span>
-                </div>
-
-                {/* Live 3D Spinable Canvas */}
-                <div className="relative h-56 sm:h-64 w-full my-1">
-                  <CampusSpatialCanvas
-                    mode="globe"
-                    paused={motionPaused}
-                    onSelectHub={setActiveHub}
-                  />
-                </div>
-
-                {/* Live DB Telemetry Strip */}
-                <div className="grid grid-cols-4 gap-2 pt-3 border-t border-white/10 relative z-10 text-center">
-                  {[
-                    { label: "Programs", val: stats.programs },
-                    { label: "Depts", val: stats.departments },
-                    { label: "Batches", val: stats.batches },
-                    { label: "Students", val: `${stats.students}+` },
-                  ].map((s) => (
-                    <div key={s.label} className="p-2 rounded-xl bg-white/[0.04] border border-white/10">
-                      <p className="text-sm sm:text-base font-extrabold font-mono text-white">
-                        {s.val}
-                      </p>
-                      <p className="text-[10px] text-slate-400 font-medium">{s.label}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </SpatialTiltCard>
-          </div>
-
-          {/* BENTO TILE 2 (5 Cols): Interactive E-Onboarding Pipeline */}
-          <div className="lg:col-span-5">
-            <SpatialTiltCard maxTilt={7} disabled={motionPaused}>
-              <div className="h-full rounded-3xl bg-white/[0.04] border border-white/15 backdrop-blur-2xl p-5 sm:p-6 flex flex-col justify-between space-y-4 shadow-2xl">
-                <div>
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-mono font-bold text-sky-300 uppercase">
-                    <Layers className="w-3.5 h-3.5" /> 3-Step Verification Flow
-                  </span>
-                  <h3 className="text-base font-bold text-white mt-0.5">
-                    From Admission Seat to Live LMS
-                  </h3>
-                </div>
-
-                <div className="space-y-2.5">
-                  {ONBOARDING_STEPS.map((st, idx) => {
-                    const active = activeOnboardIdx === idx;
-                    return (
-                      <button
-                        key={st.step}
-                        type="button"
-                        onClick={() => setActiveOnboardIdx(idx)}
-                        className={`w-full text-left p-3 rounded-2xl border transition-all cursor-pointer ${
-                          active
-                            ? "bg-emerald-500/15 border-emerald-400/40"
-                            : "bg-white/[0.03] border-white/10 hover:bg-white/[0.07]"
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <span
-                            className={`w-7 h-7 rounded-lg font-mono text-xs font-extrabold flex items-center justify-center shrink-0 ${
-                              active
-                                ? "bg-emerald-400 text-slate-950"
-                                : "bg-white/10 text-slate-300"
-                            }`}
-                          >
-                            {st.step}
-                          </span>
-                          <span className="text-xs font-bold text-white">{st.title}</span>
-                        </div>
-                        {active && (
-                          <p className="text-[11px] text-slate-300 mt-2 pl-9 leading-relaxed">
-                            {st.desc}
-                          </p>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-
+              <div className="flex flex-wrap items-center gap-3 pt-2">
                 <Link
                   href="/onboarding"
-                  className="w-full py-2.5 rounded-xl bg-white text-slate-950 hover:bg-emerald-300 font-extrabold text-xs inline-flex items-center justify-center gap-1.5 transition-colors"
+                  className="inline-flex items-center gap-2 px-6 py-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-xl text-xs sm:text-sm font-extrabold transition-colors shadow-lg shadow-emerald-950/40 cursor-pointer"
                 >
-                  <span>Open Onboarding Portal</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <span>Begin Student Registration</span>
+                  <ArrowRight className="w-4 h-4" />
                 </Link>
-              </div>
-            </SpatialTiltCard>
-          </div>
 
-          {/* BENTO TILE 3 (4 Cols, Movable): Statutory Security */}
-          <div className="lg:col-span-4">
-            <SpatialTiltCard maxTilt={10} draggable disabled={motionPaused}>
-              <div className="h-full rounded-3xl bg-white/[0.04] border border-white/15 hover:border-emerald-400/40 backdrop-blur-2xl p-5 space-y-3 shadow-xl cursor-grab">
-                <div className="flex items-center justify-between">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-400/30 flex items-center justify-center text-emerald-300">
-                    <ShieldCheck className="w-5 h-5" />
-                  </div>
-                  <span className="text-[10px] font-mono text-slate-400 inline-flex items-center gap-1">
-                    <Move className="w-3 h-3 text-emerald-400" /> Drag Tile
-                  </span>
-                </div>
-                <h3 className="text-sm font-bold text-white">Statutory Vault &amp; 2FA</h3>
-                <p className="text-xs text-slate-300/90 leading-relaxed">
-                  Every newly admitted candidate completes 2FA OTP verification and uploads 6 verified academic records before registrar activation.
-                </p>
-              </div>
-            </SpatialTiltCard>
-          </div>
-
-          {/* BENTO TILE 4 (4 Cols, Movable): Unified Role Gateway */}
-          <div className="lg:col-span-4">
-            <SpatialTiltCard maxTilt={10} draggable disabled={motionPaused}>
-              <div className="h-full rounded-3xl bg-white/[0.04] border border-white/15 hover:border-sky-400/40 backdrop-blur-2xl p-5 space-y-3 shadow-xl cursor-grab">
-                <div className="flex items-center justify-between">
-                  <div className="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center text-sky-300">
-                    <Cpu className="w-5 h-5" />
-                  </div>
-                  <span className="text-[10px] font-mono text-slate-400 inline-flex items-center gap-1">
-                    <Move className="w-3 h-3 text-sky-400" /> Drag Tile
-                  </span>
-                </div>
-                <h3 className="text-sm font-bold text-white">3-Role Spatial LMS Workspace</h3>
-                <p className="text-xs text-slate-300/90 leading-relaxed">
-                  Direct access for Administrators, Faculty Live Classrooms (slides, polls, grading), and Student Timelines.
-                </p>
                 <a
                   href={LMS_LOGIN_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-xs font-bold text-sky-300 hover:text-sky-200"
+                  className="inline-flex items-center gap-2 px-5 py-3 bg-white/10 hover:bg-white/20 text-white border border-white/25 rounded-xl text-xs sm:text-sm font-semibold transition-colors backdrop-blur-md cursor-pointer"
                 >
-                  Launch LMS Login <ExternalLink className="w-3 h-3" />
+                  <span>LMS Portal Login</span>
+                  <ExternalLink className="w-3.5 h-3.5 text-emerald-200" />
                 </a>
               </div>
-            </SpatialTiltCard>
-          </div>
+            </motion.div>
 
-          {/* BENTO TILE 5 (4 Cols, Movable): Interactive Dept Spotlight */}
-          <div className="lg:col-span-4">
-            <SpatialTiltCard maxTilt={10} draggable disabled={motionPaused}>
-              <div className="h-full rounded-3xl bg-white/[0.04] border border-white/15 hover:border-teal-400/40 backdrop-blur-2xl p-5 space-y-3 shadow-xl cursor-grab">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex gap-1">
-                    {DEPT_SPOTLIGHTS.map((d, i) => (
-                      <button
-                        key={d.code}
-                        type="button"
-                        onClick={() => setActiveDeptIdx(i)}
-                        className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold transition-colors cursor-pointer ${
-                          activeDeptIdx === i
-                            ? "bg-teal-400 text-slate-950"
-                            : "bg-white/10 text-slate-300 hover:bg-white/20"
-                        }`}
-                      >
-                        {d.code}
-                      </button>
-                    ))}
+            {/* RIGHT LAYERED ADMISSION PASS & VERIFICATION TERMINAL */}
+            <motion.div
+              initial={reducedMotion ? false : { opacity: 0, y: 22 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, delay: 0.1 }}
+              className="lg:col-span-6"
+            >
+              <SpatialTiltCard maxTilt={12} disabled={reducedMotion}>
+                <div
+                  style={{ transformStyle: "preserve-3d" }}
+                  className="bg-white text-slate-900 rounded-3xl border border-white/60 p-6 sm:p-8 shadow-[0_36px_90px_-16px_rgba(0,0,0,0.65)] space-y-5"
+                >
+                  {/* Official Pass Header (Elevated Z-Layer) */}
+                  <div
+                    style={{ transform: "translateZ(36px)" }}
+                    className="flex items-center justify-between pb-4 border-b border-slate-100"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-11 h-11 rounded-2xl bg-slate-50 border border-slate-200 p-1.5 flex items-center justify-center shrink-0 shadow-sm">
+                        <img
+                          src="/JU_logo.png"
+                          alt="Jahangirnagar University Crest"
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+                      <div>
+                        <h2 className="text-sm font-extrabold text-slate-900 uppercase tracking-tight">
+                          Candidate Verification Desk
+                        </h2>
+                        <p className="text-[11px] font-semibold text-emerald-800">
+                          Admissions Directorate • Session 2026
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Smart Metallic Seal */}
+                    <div className="w-10 h-7 rounded-md bg-gradient-to-br from-amber-200 via-amber-400 to-amber-500 border border-amber-400 shadow-sm flex items-center justify-center p-0.5 shrink-0">
+                      <div className="w-full h-full border border-amber-800/35 rounded-sm grid grid-cols-2 gap-0.5 opacity-60">
+                        <div className="border-r border-amber-800/30" />
+                        <div />
+                      </div>
+                    </div>
                   </div>
-                  <span className="text-[10px] font-mono text-slate-400 inline-flex items-center gap-1">
-                    <Move className="w-3 h-3 text-teal-400" /> Drag
-                  </span>
+
+                  {/* Quick Lookup Form (Elevated Z-Layer) */}
+                  <form
+                    onSubmit={handleQuickVerify}
+                    style={{ transform: "translateZ(44px)" }}
+                    className="space-y-3.5"
+                  >
+                    <div className="flex items-center justify-between">
+                      <label
+                        htmlFor="hero-roll-input"
+                        className="text-xs font-bold text-slate-700 flex items-center gap-1.5"
+                      >
+                        <Fingerprint className="w-4 h-4 text-emerald-700" />
+                        <span>Admission Roll Number / Student ID</span>
+                      </label>
+                      <span className="text-[11px] font-mono text-slate-400">e.g. SP26A001</span>
+                    </div>
+
+                    <div className="relative">
+                      <input
+                        id="hero-roll-input"
+                        type="text"
+                        value={quickRollNo}
+                        onChange={(e) => setQuickRollNo(e.target.value)}
+                        placeholder="Enter your university roll number"
+                        className="w-full px-4 py-3 bg-slate-50 border border-slate-300 focus:border-emerald-700 focus:bg-white rounded-xl text-sm font-mono font-bold text-slate-900 placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-700/15 uppercase tracking-wide transition-colors"
+                      />
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-mono font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                        JU-ADM
+                      </span>
+                    </div>
+
+                    <button
+                      type="submit"
+                      className="w-full py-3 bg-emerald-800 hover:bg-emerald-900 text-white text-xs sm:text-sm font-bold rounded-xl transition-colors shadow-md shadow-emerald-900/15 flex items-center justify-center gap-2 cursor-pointer group"
+                    >
+                      <span>Verify Seat &amp; Continue Onboarding</span>
+                      <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                    </button>
+                  </form>
+
+                  {/* Live Specimen Status Strip */}
+                  <div
+                    style={{ transform: "translateZ(24px)" }}
+                    className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5 shadow-inner"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
+                          <GraduationCap className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-slate-900">
+                            {quickRollNo.trim()
+                              ? `Roll: ${quickRollNo.trim().toUpperCase()}`
+                              : "Digital Student Dossier"}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {quickRollNo.trim()
+                              ? "Ready to look up seat allocation"
+                              : "Enter roll number above to begin verification"}
+                          </p>
+                        </div>
+                      </div>
+
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
+                        Online
+                      </span>
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-200/80 flex items-center justify-between text-[10px] text-slate-500 font-mono">
+                      <span>|||| |||| || ||||| |||| |||</span>
+                      <span className="text-emerald-800 font-bold">REGISTRAR OFFICE • SAVAR</span>
+                    </div>
+                  </div>
                 </div>
-                <h3 className="text-sm font-bold text-white">
-                  {DEPT_SPOTLIGHTS[activeDeptIdx].name}
-                </h3>
-                <p className="text-xs text-slate-300/90 leading-relaxed">
-                  {DEPT_SPOTLIGHTS[activeDeptIdx].highlight}
-                </p>
-              </div>
-            </SpatialTiltCard>
+              </SpatialTiltCard>
+            </motion.div>
           </div>
         </div>
       </section>
 
-      {/* ── 3. LIQUID GLASS NOTICE BOARD ── */}
+      {/* ── 2. UNIVERSITY LIVE METRICS BAR ── */}
+      <section className="relative z-10 -mt-7 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          {[
+            { label: "Degree Programs", val: stats.programs, icon: GraduationCap, accent: "text-emerald-700 bg-emerald-50" },
+            { label: "Departments", val: stats.departments, icon: Building2, accent: "text-blue-700 bg-blue-50" },
+            { label: "Active Batches", val: stats.batches, icon: Calendar, accent: "text-amber-700 bg-amber-50" },
+            { label: "Enrolled Students", val: `${stats.students}+`, icon: Users, accent: "text-indigo-700 bg-indigo-50" },
+          ].map((m) => {
+            const Icon = m.icon;
+            return (
+              <div
+                key={m.label}
+                className="reveal-3d-on-scroll bg-white rounded-2xl border border-slate-200/90 p-4 shadow-md shadow-slate-900/5 flex items-center gap-3.5"
+              >
+                <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${m.accent}`}>
+                  <Icon className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-lg sm:text-xl font-extrabold text-slate-900 leading-tight">
+                    {m.val}
+                  </p>
+                  <p className="text-[11px] font-semibold text-slate-500">{m.label}</p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* ── 3. SCROLL-DRIVEN 3D CAMPUS & SEMINAR SHOWCASE ── */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20 space-y-6">
+        <div className="text-center max-w-2xl mx-auto space-y-2">
+          <span className="text-xs font-bold uppercase tracking-wider text-emerald-800">
+            Academic Infrastructure
+          </span>
+          <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+            Built for Faculty, Students &amp; Central Administration
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+            From departmental seminar rooms and live lecture slides to continuous evaluation and verified academic transcripts, every campus workflow connects in one place.
+          </p>
+        </div>
+
+        <CampusScrollStage disabled={reducedMotion} />
+      </section>
+
+      {/* ── 4. FACULTIES & ACADEMIC PROGRAMS DIRECTORY ── */}
+      <section
+        id="programs"
+        className="bg-white border-y border-slate-200/80 py-16 sm:py-20 px-4 sm:px-6 lg:px-8"
+      >
+        <div className="max-w-7xl mx-auto space-y-8">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <div className="space-y-1.5">
+              <span className="text-xs font-bold uppercase tracking-wider text-emerald-800">
+                Academic Offerings
+              </span>
+              <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+                Faculties &amp; Featured Programs
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600">
+                Explore undergraduate honours and graduate tracks across our major faculties.
+              </p>
+            </div>
+
+            <div
+              role="tablist"
+              aria-label="Academic Faculties"
+              className="inline-flex flex-wrap gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200"
+            >
+              {(Object.keys(FACULTIES) as FacultyKey[]).map((key) => {
+                const selected = activeFaculty === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    onClick={() => setActiveFaculty(key)}
+                    className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                      selected
+                        ? "bg-white text-slate-900 shadow-2xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    {FACULTIES[key].label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5" style={{ perspective: "1200px" }}>
+            {FACULTIES[activeFaculty].programs.map((prog, idx) => (
+              <motion.div
+                key={prog.code}
+                initial={reducedMotion ? false : { opacity: 0, rotateX: 16, y: 30 }}
+                whileInView={{ opacity: 1, rotateX: 0, y: 0 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={{ duration: 0.45, delay: idx * 0.08 }}
+                style={{ transformStyle: "preserve-3d" }}
+              >
+                <SpatialTiltCard maxTilt={12} disabled={reducedMotion}>
+                  <div className="h-full bg-[#fafaf9] hover:bg-white rounded-2xl border border-slate-200 hover:border-emerald-300 p-6 shadow-sm hover:shadow-xl transition-all flex flex-col justify-between gap-4">
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="px-2.5 py-1 rounded-md bg-emerald-900 text-white text-[11px] font-bold tracking-wide">
+                          {prog.code}
+                        </span>
+                        <span className="text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                          {prog.degree}
+                        </span>
+                      </div>
+                      <h3 className="text-base font-extrabold text-slate-900">{prog.name}</h3>
+                      <p className="text-xs text-slate-500">{FACULTIES[activeFaculty].deanOffice}</p>
+                    </div>
+
+                    <div className="pt-4 border-t border-slate-200/80 flex items-center justify-between text-xs text-slate-600 font-medium">
+                      <span>{prog.duration}</span>
+                      <span className="font-bold text-slate-800">
+                        {prog.credits} • {prog.seats}
+                      </span>
+                    </div>
+                  </div>
+                </SpatialTiltCard>
+              </motion.div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── 4.5 SUNLIT CAMPUS ARCHITECTURE & HERITAGE PAVILION (3D MODEL) ── */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 sm:pt-20">
+        <div
+          className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center bg-gradient-to-br from-emerald-950 via-[#052e23] to-slate-950 text-white rounded-3xl p-6 sm:p-10 shadow-2xl border border-emerald-900/60 overflow-hidden"
+          style={{ perspective: "1200px" }}
+        >
+          <motion.div
+            initial={reducedMotion ? false : { opacity: 0, rotateY: -12, x: -24 }}
+            whileInView={{ opacity: 1, rotateY: 0, x: 0 }}
+            viewport={{ once: true, amount: 0.25 }}
+            transition={{ duration: 0.6 }}
+            className="lg:col-span-5 space-y-5"
+          >
+            <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+              <Building2 className="w-3.5 h-3.5" />
+              Savar Heritage Campus
+            </span>
+            <h2 className="text-2xl sm:text-3xl font-black tracking-tight leading-tight">
+              Iconic Red-Brick Architecture &amp; Living Residential Campus
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+              Founded along the serene lakes and woodlands of Savar, Jahangirnagar University combines signature modernist brick architecture with dedicated departmental buildings, residential student halls, and centralized digital academic records.
+            </p>
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <div className="p-3.5 rounded-2xl bg-white/[0.06] border border-white/10">
+                <p className="text-lg font-extrabold text-emerald-300">16+ Halls</p>
+                <p className="text-[11px] text-slate-300">Full Residential Campus</p>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-white/[0.06] border border-white/10">
+                <p className="text-lg font-extrabold text-amber-300">Central IT</p>
+                <p className="text-[11px] text-slate-300">Optical Campus Backbone</p>
+              </div>
+            </div>
+          </motion.div>
+
+          <motion.div
+            initial={reducedMotion ? false : { opacity: 0, scale: 0.9, rotateX: 10 }}
+            whileInView={{ opacity: 1, scale: 1, rotateX: 0 }}
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{ duration: 0.65 }}
+            className="lg:col-span-7 h-72 sm:h-96 relative rounded-2xl bg-gradient-to-b from-white/[0.06] to-white/[0.02] border border-white/10 overflow-hidden"
+          >
+            <Campus3DMonumentCanvas variant="architectural" paused={reducedMotion} />
+            <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between text-[11px] text-slate-300 pointer-events-none">
+              <span className="font-semibold text-white/90">
+                Architectural Monument &amp; Courtyard Model
+              </span>
+              <span className="text-emerald-300 font-mono">Savar, Dhaka-1342</span>
+            </div>
+          </motion.div>
+        </div>
+      </section>
+
+      {/* ── 5. CANDIDATE VERIFICATION JOURNEY & ACADEMIC CALENDAR ── */}
+      <section
+        id="admissions"
+        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20 space-y-14"
+      >
+        {/* 4-Step Verification Process */}
+        <div className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div>
+              <span className="text-xs font-bold uppercase tracking-wider text-emerald-800">
+                Admissions Clearance
+              </span>
+              <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight mt-1">
+                Four Steps to Your Student Account
+              </h2>
+            </div>
+            <Link
+              href="/onboarding"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 hover:text-emerald-950"
+            >
+              <span>Start Verification Now</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" style={{ perspective: "1200px" }}>
+            {ONBOARDING_STEPS.map((step, idx) => (
+              <motion.div
+                key={step.num}
+                initial={reducedMotion ? false : { opacity: 0, rotateX: 16, y: 28 }}
+                whileInView={{ opacity: 1, rotateX: 0, y: 0 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={{ duration: 0.45, delay: idx * 0.08 }}
+                style={{ transformStyle: "preserve-3d" }}
+              >
+                <SpatialTiltCard maxTilt={10} disabled={reducedMotion}>
+                  <div className="h-full bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-lg space-y-3 hover:border-emerald-300 transition-all">
+                    <div className="flex items-center justify-between">
+                      <span className="w-9 h-9 rounded-xl bg-emerald-800 text-white font-mono text-xs font-extrabold flex items-center justify-center shadow-xs">
+                        {step.num}
+                      </span>
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                    </div>
+                    <h3 className="text-sm font-extrabold text-slate-900">{step.title}</h3>
+                    <p className="text-xs text-slate-600 leading-relaxed">{step.desc}</p>
+                  </div>
+                </SpatialTiltCard>
+              </motion.div>
+            ))}
+          </div>
+        </div>
+
+        {/* Key Academic Calendar Milestones */}
+        <div className="reveal-3d-on-scroll bg-slate-900 text-white rounded-3xl p-6 sm:p-8 shadow-xl">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-800">
+            <div>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+                Academic Calendar 2026–27
+              </span>
+              <h2 className="text-xl sm:text-2xl font-extrabold mt-1">
+                Important Dates &amp; Orientation Schedule
+              </h2>
+            </div>
+            <Link
+              href="/onboarding"
+              className="self-start md:self-auto px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold transition-colors inline-flex items-center gap-1.5"
+            >
+              <span>Verify Before Deadline</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-6">
+            {CALENDAR_MILESTONES.map((item) => (
+              <div
+                key={item.title}
+                className="rounded-2xl bg-white/[0.06] border border-white/10 p-4 space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-mono font-bold text-emerald-300 flex items-center gap-1">
+                    <Clock className="w-3 h-3" /> {item.date}
+                  </span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/10 text-slate-200">
+                    {item.tag}
+                  </span>
+                </div>
+                <h3 className="text-xs sm:text-sm font-bold text-white leading-snug">
+                  {item.title}
+                </h3>
+                <p className="text-[11px] text-slate-400 flex items-center gap-1">
+                  <MapPin className="w-3 h-3 shrink-0" /> {item.venue}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── 6. OFFICIAL NOTICE BOARD ── */}
       <section
         id="notices"
-        className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 border-t border-white/10 space-y-6"
+        className="bg-white border-t border-slate-200/80 py-16 px-4 sm:px-6 lg:px-8"
       >
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
-              Official Notice Board
-            </h2>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Live university circulars and academic directives.
-            </p>
+        <div className="max-w-7xl mx-auto space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div>
+              <span className="text-xs font-bold uppercase tracking-wider text-emerald-800">
+                Registrar Circulars
+              </span>
+              <h2 className="text-2xl font-black text-slate-900 tracking-tight mt-1">
+                Official Notice Board
+              </h2>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {(["All", "Admissions", "Academic", "Examinations"] as NoticeCategory[]).map(
+                (cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setNoticeFilter(cat)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                      noticeFilter === cat
+                        ? "bg-slate-900 text-white border-slate-900"
+                        : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                )
+              )}
+            </div>
           </div>
 
-          <Link
-            href="/onboarding"
-            className="text-xs font-bold text-emerald-300 hover:text-emerald-200 flex items-center gap-1"
-          >
-            <span>Admissions Desk</span>
-            <ChevronRight className="w-3.5 h-3.5" />
-          </Link>
-        </div>
+          <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl bg-[#fafaf9] overflow-hidden shadow-2xs">
+            {filteredNotices.map((ntc) => (
+              <div
+                key={ntc.id}
+                className="p-5 hover:bg-white transition-colors flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-slate-500">
+                    <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-sans font-bold text-[10px]">
+                      {ntc.category}
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <Calendar className="w-3 h-3" /> {ntc.date}
+                    </span>
+                    <span>•</span>
+                    <span>Ref: {ntc.ref}</span>
+                  </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {notices.map((ntc) => (
-            <div
-              key={ntc.id}
-              className="group p-5 rounded-2xl bg-white/[0.04] hover:bg-white/[0.07] border border-white/12 hover:border-emerald-400/35 backdrop-blur-xl transition-all duration-200 hover:-translate-y-0.5 flex flex-col justify-between gap-3"
-            >
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
-                  <span className="flex items-center gap-1 text-emerald-300">
-                    <Calendar className="w-3 h-3" />
-                    {ntc.date}
-                  </span>
-                  <span>{ntc.ref}</span>
+                  <h3 className="text-sm font-bold text-slate-900 hover:text-emerald-800 transition-colors">
+                    <Link href={ntc.link}>{ntc.title}</Link>
+                  </h3>
+
+                  <p className="text-xs text-slate-600 max-w-3xl leading-relaxed">{ntc.desc}</p>
                 </div>
 
-                <h3 className="text-xs sm:text-sm font-bold text-white group-hover:text-emerald-300 transition-colors leading-snug">
-                  <Link href={ntc.link}>{ntc.title}</Link>
-                </h3>
+                <Link
+                  href={ntc.link}
+                  className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-emerald-800"
+                >
+                  <span>Read Circular</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
 
-                <p className="text-xs text-slate-300/80 leading-relaxed line-clamp-2">
-                  {ntc.desc}
+      {/* ── 7. CANDIDATE FAQ & CAMPUS DIRECTORY ── */}
+      <section
+        id="contact"
+        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 border-t border-slate-200/80 space-y-12"
+      >
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* FAQ Column */}
+          <div className="lg:col-span-7 space-y-4">
+            <div>
+              <span className="text-xs font-bold uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
+                <HelpCircle className="w-3.5 h-3.5" /> Frequently Asked Questions
+              </span>
+              <h2 className="text-xl sm:text-2xl font-black text-slate-900 mt-1">
+                Verification &amp; Admission Support
+              </h2>
+            </div>
+
+            <div className="space-y-2.5">
+              {FAQS.map((faq, idx) => {
+                const open = openFaqIdx === idx;
+                return (
+                  <div
+                    key={idx}
+                    className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setOpenFaqIdx(open ? null : idx)}
+                      aria-expanded={open}
+                      className="w-full px-5 py-4 text-left flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-50/70 transition-colors"
+                    >
+                      <span className="text-xs sm:text-sm font-bold text-slate-900">{faq.q}</span>
+                      <ChevronDown
+                        className={`w-4 h-4 text-slate-500 shrink-0 transition-transform ${
+                          open ? "rotate-180" : ""
+                        }`}
+                      />
+                    </button>
+                    {open && (
+                      <div className="px-5 pb-4 text-xs text-slate-600 leading-relaxed border-t border-slate-100 pt-3">
+                        {faq.a}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Contact Directory Cards */}
+          <div className="lg:col-span-5 space-y-4">
+            <div>
+              <span className="text-xs font-bold uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
+                <FileText className="w-3.5 h-3.5" /> Campus Offices
+              </span>
+              <h2 className="text-xl sm:text-2xl font-black text-slate-900 mt-1">
+                Direct Contact Directory
+              </h2>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div className="reveal-3d-on-scroll p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-1.5">
+                <span className="font-bold text-slate-900 flex items-center gap-2 text-sm">
+                  <MapPin className="w-4 h-4 text-emerald-700" />
+                  Campus Address
+                </span>
+                <p className="text-slate-600 leading-relaxed">
+                  Registrar Building &amp; Central Admissions Office,
+                  <br />
+                  Jahangirnagar University, Savar, Dhaka-1342.
                 </p>
               </div>
 
-              <div className="pt-2 border-t border-white/10 flex justify-end">
-                <Link
-                  href={ntc.link}
-                  className="text-xs font-bold text-emerald-300 hover:text-white inline-flex items-center gap-1"
-                >
-                  <span>Open Notice</span>
-                  <ArrowRight className="w-3 h-3" />
-                </Link>
+              <div className="reveal-3d-on-scroll p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-1.5">
+                <span className="font-bold text-slate-900 flex items-center gap-2 text-sm">
+                  <Mail className="w-4 h-4 text-emerald-700" />
+                  Official Email Desks
+                </span>
+                <p className="text-slate-600 leading-relaxed">
+                  Registrar Office: <strong className="text-slate-900">registrar@juniv.edu</strong>
+                  <br />
+                  Admissions Helpdesk: <strong className="text-slate-900">admission@juniv.edu</strong>
+                </p>
+              </div>
+
+              <div className="reveal-3d-on-scroll p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-1.5">
+                <span className="font-bold text-slate-900 flex items-center gap-2 text-sm">
+                  <Phone className="w-4 h-4 text-emerald-700" />
+                  Central PABX &amp; Candidate Helpline
+                </span>
+                <p className="text-slate-600 leading-relaxed">
+                  PABX: +880-2-7791045-51
+                  <br />
+                  Admissions Helpline (Sun–Thu, 9 AM – 4 PM): +880 1711-223344
+                </p>
               </div>
             </div>
-          ))}
+          </div>
         </div>
       </section>
-
-      {/* ── 4. SPATIAL CAMPUS CONTACT CARDS ── */}
-      <section
-        id="contact"
-        className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 border-t border-white/10"
-      >
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 text-xs">
-          <SpatialTiltCard maxTilt={8} disabled={motionPaused}>
-            <div className="h-full space-y-2 p-5 rounded-2xl bg-white/[0.04] border border-white/12 backdrop-blur-xl">
-              <span className="font-bold text-white flex items-center gap-2 text-sm">
-                <MapPin className="w-4 h-4 text-emerald-400" />
-                <span>Campus Address</span>
-              </span>
-              <p className="text-slate-300 leading-relaxed">
-                Jahangirnagar University,
-                <br />
-                Savar, Dhaka-1342, Bangladesh.
-              </p>
-            </div>
-          </SpatialTiltCard>
-
-          <SpatialTiltCard maxTilt={8} disabled={motionPaused}>
-            <div className="h-full space-y-2 p-5 rounded-2xl bg-white/[0.04] border border-white/12 backdrop-blur-xl">
-              <span className="font-bold text-white flex items-center gap-2 text-sm">
-                <Mail className="w-4 h-4 text-sky-400" />
-                <span>Administrative Emails</span>
-              </span>
-              <p className="text-slate-300 leading-relaxed">
-                Registrar: <strong className="text-white">registrar@juniv.edu</strong>
-                <br />
-                Admissions: <strong className="text-white">admission@juniv.edu</strong>
-              </p>
-            </div>
-          </SpatialTiltCard>
-
-          <SpatialTiltCard maxTilt={8} disabled={motionPaused}>
-            <div className="h-full space-y-2 p-5 rounded-2xl bg-white/[0.04] border border-white/12 backdrop-blur-xl">
-              <span className="font-bold text-white flex items-center gap-2 text-sm">
-                <Phone className="w-4 h-4 text-teal-400" />
-                <span>Central PABX &amp; Hotline</span>
-              </span>
-              <p className="text-slate-300 leading-relaxed">
-                PABX: +880-2-7791045-51
-                <br />
-                Helpline: +880 1711-223344
-              </p>
-            </div>
-          </SpatialTiltCard>
-        </div>
-      </section>
-
-      {/* ── Accessible Pause/Resume 3D Motion Toggle (WCAG 2.2.2) ── */}
-      <button
-        type="button"
-        onClick={() => setMotionPaused((p) => !p)}
-        className="fixed bottom-4 right-4 z-40 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900/85 hover:bg-slate-800 border border-white/20 text-slate-200 text-[11px] font-semibold backdrop-blur-md shadow-xl transition-colors cursor-pointer"
-        title={motionPaused ? "Play 3D Motion" : "Pause 3D Motion"}
-      >
-        {motionPaused ? (
-          <>
-            <Play className="w-3 h-3 text-emerald-400" />
-            <span>Play 3D Motion</span>
-          </>
-        ) : (
-          <>
-            <Pause className="w-3 h-3 text-slate-300" />
-            <span>Pause 3D</span>
-          </>
-        )}
-      </button>
     </div>
   );
 }
