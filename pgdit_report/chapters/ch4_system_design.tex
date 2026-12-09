@@ -225,8 +225,8 @@ To guarantee sub-100~ms analytical queries across student rosters, grade ledgers
   \centering
   \caption{Explicit PostgreSQL Secondary Indexes Defined in \code{schema.sql} and \code{init.ts}.}
   \label{tab:db_indexes}
-  {\singlespacing\footnotesize
-  \begin{tabularx}{\textwidth}{@{}P{0.34\textwidth} P{0.23\textwidth} P{0.18\textwidth} L@{}}
+  {\singlespacing\scriptsize
+  \begin{tabularx}{\textwidth}{@{}P{0.34\textwidth} P{0.22\textwidth} P{0.19\textwidth} L@{}}
     \toprule
     \theadrow \thcell{Index Name} & \thcell{Table} & \thcell{Indexed Column} & \thcell{Query Optimization Target} \\
     \midrule
@@ -256,7 +256,7 @@ The \ProjectShortTitle\ schema was engineered in adherence to Codd's relational 
   \item \textbf{First Normal Form (1NF):} Every table possesses a surrogate UUID primary key (\code{VARCHAR(64)}) and stores atomic scalar fields for all relational attributes (roll numbers, dates, numeric marks, attendance statuses). Multi-valued academic records such as weekly class meetings, individual student attendance marks, assignment submissions, and poll votes are decomposed into dedicated child relations (\code{class\_schedules}, \code{attendance\_records}, \code{assignment\_submissions}, \code{live\_poll\_votes}) rather than comma-delimited strings.
   \item \textbf{Second Normal Form (2NF):} Because all entities use single-column UUID primary keys (with composite natural business keys enforced via \code{UNIQUE} constraints such as \code{(session\_id, student\_id)}, \code{(student\_id, course\_id)}, and \code{(poll\_id, student\_id)}), no non-key attribute exhibits partial functional dependency on a subset of a candidate key.
   \item \textbf{Third Normal Form (3NF):} Transitive dependencies are eliminated by factoring hierarchical entities cleanly: \code{students} references \code{batch\_id} (never duplicating \code{program\_id} or \code{session\_id}), \code{classrooms} references \code{course\_id}, \code{batch\_id}, and \code{teacher\_id} (resolving course titles, credit weights, and faculty designations via SQL joins), and role-specific profiles (\code{admins}, \code{teachers}, \code{students}) extend a unified \code{users} authentication supertype via shared primary-foreign keys (\code{id REFERENCES users(id) ON DELETE CASCADE}).
-  \item \textbf{Controlled PostgreSQL \code{JSONB} Usage:} Five deliberately bounded document columns (\code{students.documents}, \code{classrooms.evaluation\_policy}, \code{class\_sessions.slide\_summary}, \code{slide\_annotations.drawings}, and \code{live\_polls.options}) leverage PostgreSQL's binary JSON (\code{JSONB}) engine \cite{postgresql2025docs}. These payloads represent self-contained, variable-length UI state blobs (such as freehand canvas stroke coordinates per slide or dynamic poll option arrays) that are always read and written atomically with their parent entity, avoiding dozens of fine-grained join tables without compromising transactional consistency.
+  \item \textbf{Controlled PostgreSQL \code{JSONB} Usage:} Five deliberately bounded document columns (\code{documents}, \code{evaluation\_policy}, \code{slide\_summary}, \code{drawings}, and \code{options}) leverage PostgreSQL's binary JSON (\code{JSONB}) engine \cite{postgresql2025docs}. These payloads represent self-contained, variable-length UI state blobs (such as freehand canvas stroke coordinates per slide or dynamic poll option arrays) that are always read and written atomically with their parent entity, avoiding dozens of fine-grained join tables without compromising transactional consistency.
 \end{itemize}
 
 \section{Security and Authentication Design}

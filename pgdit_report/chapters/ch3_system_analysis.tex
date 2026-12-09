@@ -21,7 +21,7 @@ Table~\ref{tab:role_matrix} summarizes the exact permission boundary enforced ac
   \caption{Role-Based Access Control (RBAC) and Ownership Permission Matrix.}
   \label{tab:role_matrix}
   {\singlespacing\footnotesize
-  \begin{tabularx}{\textwidth}{@{}P{0.34\textwidth} C{0.14\textwidth} C{0.18\textwidth} C{0.16\textwidth} C{0.14\textwidth}@{}}
+  \begin{tabularx}{\textwidth}{@{}L C{0.12\textwidth} C{0.16\textwidth} C{0.15\textwidth} C{0.13\textwidth}@{}}
     \toprule
     \theadrow \thcell{System Capability / Resource} & \thcell{Admin} & \thcell{Teacher} & \thcell{Student} & \thcell{Public} \\
     \midrule
@@ -49,7 +49,9 @@ Table~\ref{tab:role_matrix} summarizes the exact permission boundary enforced ac
 
 All functional requirements implemented in \ProjectShortTitle\ were derived directly from university classroom governance practices and decomposed into seven modular requirement catalogs (\code{FR-01} through \code{FR-36}), presented in Tables~\ref{tab:fr_part1} and~\ref{tab:fr_part2}.
 
-\begin{longtable}{@{}P{0.10\textwidth} P{0.20\textwidth} P{0.66\textwidth}@{}}
+{\singlespacing\footnotesize
+\renewcommand{\arraystretch}{1.12}
+\begin{longtable}{@{}P{0.08\textwidth} P{0.18\textwidth} P{0.66\textwidth}@{}}
   \caption{Functional Requirements Specification --- Part I (Authentication, Onboarding, Academic Setup, and Live Classroom).}
   \label{tab:fr_part1} \\
   \toprule
@@ -85,9 +87,11 @@ All functional requirements implemented in \ProjectShortTitle\ were derived dire
   FR-17 & Live Classroom & Students enrolled in the matching classroom batch shall submit the active 6-digit PIN to mark themselves \code{present} in \code{attendance\_records}. \\
   FR-18 & Live Classroom & Instructors shall launch and close live multiple-choice concept polls (\code{live\_polls}) while students cast one unique vote per poll (\code{live\_poll\_votes}) with live teacher tallies. \\
   FR-19 & Live Classroom & Completing a live lecture session shall persist a structured Lecture Digest (\code{slide\_summary} JSONB) linking covered syllabus topics and slide ranges. \\
-\end{longtable}
+\end{longtable}}
 
-\begin{longtable}{@{}P{0.10\textwidth} P{0.20\textwidth} P{0.66\textwidth}@{}}
+{\singlespacing\footnotesize
+\renewcommand{\arraystretch}{1.12}
+\begin{longtable}{@{}P{0.08\textwidth} P{0.18\textwidth} P{0.66\textwidth}@{}}
   \caption{Functional Requirements Specification --- Part II (Coursework, Analytics, Rescheduling, Student Self-Service, and Verification).}
   \label{tab:fr_part2} \\
   \toprule
@@ -121,7 +125,7 @@ All functional requirements implemented in \ProjectShortTitle\ were derived dire
   FR-34 & Verification & The system shall deterministically sign every student's academic transcript using HMAC-SHA256 yielding compact verification codes (\code{SC-<ROLL>-<10\_HEX\_SIG>}). \\
   FR-35 & Verification & Any external stakeholder scanning the QR code or visiting \code{/verify/transcript/[code]} shall receive real-time cryptographic validation against live PostgreSQL transcript records. \\
   FR-36 & API Docs & The backend shall serve interactive OpenAPI~3.0 Swagger documentation at \code{/api/docs} and a live database health check at \code{/api/health}. \\
-\end{longtable}
+\end{longtable}}
 
 \section{Non-Functional Requirements}
 

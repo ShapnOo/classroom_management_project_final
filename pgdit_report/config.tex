@@ -9,11 +9,11 @@
 \newcommand{\ProjectTitle}{Scholaris: A Full-Stack Academic \& Classroom Management System}
 \newcommand{\ProjectShortTitle}{Scholaris}
 \newcommand{\StudentName}{Tahmid Afsar Shapno}
-\newcommand{\StudentRoll}{[ENTER\_ROLL\_NUMBER]}
-\newcommand{\StudentReg}{[ENTER\_REG\_NUMBER]}
-\newcommand{\StudentBatch}{[ENTER\_BATCH\_AND\_SESSION]}
-\newcommand{\SupervisorName}{[ENTER\_SUPERVISOR\_NAME\_AND\_DESIGNATION]}
-\newcommand{\CoordinatorName}{[ENTER\_PGDIT\_COORDINATOR\_NAME]}
+\newcommand{\StudentRoll}{[ENTER ROLL NUMBER]}
+\newcommand{\StudentReg}{[ENTER REG NUMBER]}
+\newcommand{\StudentBatch}{[ENTER BATCH AND SESSION]}
+\newcommand{\SupervisorName}{[ENTER SUPERVISOR NAME \& DESIGNATION]}
+\newcommand{\CoordinatorName}{[ENTER PGDIT COORDINATOR NAME]}
 \newcommand{\SubmissionDate}{December 2026}
 \newcommand{\DegreeName}{Postgraduate Diploma in Information Technology (PGDIT)}
 \newcommand{\InstituteName}{Institute of Information Technology (IIT)}
@@ -43,8 +43,8 @@
   right=1.0in,
   top=1.0in,
   bottom=1.0in,
-  headheight=15pt,
-  headsep=20pt,
+  headheight=25pt,
+  headsep=16pt,
   footskip=28pt
 ]{geometry}
 
@@ -53,6 +53,7 @@
 
 \setlength{\parskip}{6pt}
 \setlength{\parindent}{0pt}
+\setlength{\emergencystretch}{2.5em}
 \raggedbottom
 
 % ----------------------------------------------------------------------------
@@ -183,6 +184,8 @@
 \lstset{
   backgroundcolor=\color{codeBg},
   basicstyle=\ttfamily\footnotesize\singlespacing,
+  columns=fullflexible,
+  keepspaces=true,
   keywordstyle=\bfseries\color{codeKeyword},
   stringstyle=\color{codeString},
   commentstyle=\itshape\color{codeComment},
@@ -212,10 +215,10 @@
   % #2 = screen title / route
   % #3 = short description shown in placeholder if image not yet supplied
   % #4 = label suffix (fig:#4)
-  \begin{figure}[H]
+  \begin{figure}[htbp]
     \centering
     \IfFileExists{images/#1}{%
-      \fcolorbox{ruleGray}{white}{\includegraphics[width=0.92\textwidth]{images/#1}}%
+      \fcolorbox{ruleGray}{white}{\includegraphics[width=0.90\textwidth]{images/#1}}%
     }{%
       \begin{tcolorbox}[
         colback=placeholderBg,
@@ -223,13 +226,13 @@
         boxrule=0.7pt,
         arc=3pt,
         width=0.92\textwidth,
-        left=14pt,right=14pt,top=22pt,bottom=22pt
+        left=12pt,right=12pt,top=13pt,bottom=13pt
       ]
         \centering
-        {\small\bfseries\color{juNavy}[ SCREENSHOT PLACEHOLDER --- \texttt{pgdit\_report/images/#1} ]}\\[8pt]
-        {\normalsize\bfseries\color{black}#2}\\[6pt]
-        {\small\color{juSlate}\singlespacing #3}\\[10pt]
-        {\footnotesize\itshape\color{juSlate}Recommended capture: 1440$\times$900 px PNG (16:10 desktop viewport). Drop file into \texttt{images/#1} and recompile.}
+        {\footnotesize\bfseries\color{juNavy}[ SCREENSHOT PLACEHOLDER --- \texttt{pgdit\_report/images/\detokenize{#1}} ]}\\[5pt]
+        {\small\bfseries\color{black}#2}\\[4pt]
+        {\footnotesize\color{juSlate}\singlespacing #3}\\[6pt]
+        {\scriptsize\itshape\color{juSlate}Recommended capture: 1440$\times$900 px PNG. Place file in \texttt{images/\detokenize{#1}} and recompile.}
       \end{tcolorbox}%
     }
     \caption{#2.}
@@ -237,6 +240,6 @@
   \end{figure}
 }
 
-% Inline code pill helper
-\newcommand{\code}[1]{\texttt{\small #1}}
-\newcommand{\endpoint}[2]{\textbf{\texttt{\footnotesize #1}} \texttt{\footnotesize #2}}
+% Inline code & breakable URL helpers inheriting surrounding font size
+\newcommand{\code}[1]{{\ttfamily #1}}
+\newcommand{\apiurl}[1]{{\ttfamily\nolinkurl{#1}}}
