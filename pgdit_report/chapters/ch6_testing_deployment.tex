@@ -54,11 +54,11 @@ Table~\ref{tab:test_cases} presents 30 representative verification test cases ma
   TC-18 & Coursework & Create Assignment (20 marks) & \code{POST /teacher/assignments} & HTTP 201; persisted and visible to batch & Pass \\
   TC-19 & Coursework & Create Class Test CT-1 (25 marks) & \code{POST /teacher/tests} & HTTP 201; room joined from \code{classrooms} & Pass \\
   TC-20 & Student & Approved student login \& reads & Login with custom onboarding pwd & HTTP 200; sees slide 12/20 \& 100\% att & Pass \\
-  TC-21 & Student & Upload solution PDF \& submit & \code{POST /upload} + \code{/assignments/:id/submit} & Disk \code{/uploads/...} URL stored (no blob URL) & Pass \\
-  TC-22 & Grading & Teacher grades submission (18.5/20) & \code{POST /teacher/results} & Marks \& qualitative feedback saved cleanly & Pass \\
-  TC-23 & Grading & Teacher enters CT-1 mark (22/25) & \code{POST /teacher/results} & CT grade record linked via \code{test\_id} & Pass \\
-  TC-24 & Evaluation & Publish weighted final transcript & \code{POST /teacher/evaluation/publish} & Total 91/100 $\rightarrow$ A+ (4.00) in \code{student\_transcripts} & Pass \\
-  TC-25 & Cross-Role & Student \& Admin verify CGPA 4.00 & \code{GET /student/results} \& \code{/reports} & Identical CGPA 4.00 across both portals & Pass \\
+  TC-21 & Student & Upload solution PDF \& submit & \apiurl{POST /upload} + \apiurl{/assignments/:id/submit} & Disk \apiurl{/uploads/...} URL stored (no blob URL) & Pass \\
+  TC-22 & Grading & Teacher grades submission (18.5/20) & \apiurl{POST /teacher/results} & Marks \& qualitative feedback saved cleanly & Pass \\
+  TC-23 & Grading & Teacher enters CT-1 mark (22/25) & \apiurl{POST /teacher/results} & CT grade record linked via \code{test\_id} & Pass \\
+  TC-24 & Evaluation & Publish weighted final transcript & \apiurl{POST /teacher/evaluation/publish} & Total 91/100 $\rightarrow$ A+ (4.00) in \code{student\_transcripts} & Pass \\
+  TC-25 & Cross-Role & Student \& Admin verify CGPA 4.00 & \apiurl{GET /student/results} \& \apiurl{/reports} & Identical CGPA 4.00 across both portals & Pass \\
   TC-26 & Notices & Batch announcement delivery & \code{POST /announcements} $\rightarrow$ Student & Scoped notice delivered to matching batch & Pass \\
   TC-27 & Live Sync & 6-digit PIN check-in \& poll vote & Generate PIN $\rightarrow$ Student Check-In & Unexpired PIN marks \code{present}; 1 vote/student & Pass \\
   TC-28 & Security & Cross-teacher classroom edit block & Teacher B mutates Teacher A class & HTTP 403 Forbidden via \code{ownership.ts} & Pass \\

@@ -1,19 +1,20 @@
 % ============================================================================
-% chapters/appendix.tex — Appendix A (Setup Guide) & Appendix B (Plagiarism)
+% chapters/appendix.tex — Official JU IIT rac.sty Appendices A & B
+% Uses \appendix{Title} defined in rac.sty (after \startappendices in main.tex)
 % ============================================================================
 
-\chapter{Setup and Installation Guide}
+\appendix{Setup and Installation Guide}
 
 This appendix documents the exact steps required to provision, configure, build, and verify the \ProjectShortTitle\ monorepo on a local macOS or Linux workstation.
 
-\section*{A.1 Prerequisites}
+\section{Prerequisites}
 \begin{itemize}
   \item \textbf{Node.js:} v20.x LTS or newer (bundled with \code{npm} v10+).
   \item \textbf{PostgreSQL:} v16--18 server running locally on port \code{5432} with an initialized database named \code{scholaris\_db}.
   \item \textbf{Git \& Bash:} Standard POSIX shell for executing the unified launcher (\code{./start.sh}).
 \end{itemize}
 
-\section*{A.2 Environment Configuration (\code{backend/.env})}
+\section{Environment Configuration (\code{backend/.env})}
 Copy \code{backend/.env.example} to \code{backend/.env} and configure database credentials and JWT signing secrets:
 
 \begin{lstlisting}[language=bash, caption={Backend Environment Template (\code{backend/.env.example}).}, numbers=none]
@@ -34,7 +35,7 @@ JWT_SECRET=super_secret_jwt_key_change_in_production
 CORS_ORIGIN=http://localhost:3000,http://localhost:3001
 \end{lstlisting}
 
-\section*{A.3 Installation, Startup, Build, and E2E Verification}
+\section{Installation, Startup, Build, and E2E Verification}
 
 \begin{lstlisting}[language=bash, caption={Monorepo Setup, Launch, Production Build, and Automated QA Commands.}, numbers=none]
 # 1. Create PostgreSQL database
@@ -60,15 +61,16 @@ npm run status
 npm run stop
 \end{lstlisting}
 
-\section*{A.4 Pre-Seeded Institutional Verification Accounts}
+\section{Pre-Seeded Institutional Verification Accounts}
 On first startup against an empty database, \code{initDatabase()} deterministically seeds 12 university programs, 15 departments, 5 academic sessions, 5 batches, 1 Super Admin, 3 faculty members, 100 students (including 10 fresh Batch~52 candidates ready for live \code{/onboarding} demonstration), 31 courses across 8 semesters, and 6 active classrooms. Table~\ref{tab:seed_creds} lists the default demonstration accounts (all stored with salted \code{bcryptjs} hashes).
 
 \begin{table}[H]
   \centering
-  \caption{Default Seeded Accounts for Local Walkthrough and Viva Demonstration.}
+  \caption{Default Seeded Accounts for Local Walkthrough and Viva Demonstration}
   \label{tab:seed_creds}
+  \vspace{4pt}
   {\singlespacing\small
-  \begin{tabularx}{\textwidth}{@{}P{0.18\textwidth} P{0.26\textwidth} P{0.18\textwidth} L@{}}
+  \begin{tabularx}{\textwidth}{@{}P{0.20\textwidth} P{0.25\textwidth} P{0.17\textwidth} L@{}}
     \toprule
     \theadrow \thcell{Role} & \thcell{Email / Roll No.} & \thcell{Password} & \thcell{Portal Scope} \\
     \midrule
@@ -84,46 +86,44 @@ On first startup against an empty database, \code{initDatabase()} deterministica
 % ============================================================================
 % APPENDIX B: PLAGIARISM CHECK REPORT PLACEHOLDER PAGE
 % ============================================================================
-\clearpage
-\chapter{Plagiarism Check Report (Similarity Index $<$ 25\%)}
-
-\vspace*{0.2cm}
+\appendix{Plagiarism Check Report (Similarity Index $<$ 25\%)}
 
 \begin{tcolorbox}[
   colback=placeholderBg,
   colframe=juNavy,
-  boxrule=1.0pt,
-  arc=4pt,
-  left=16pt,right=16pt,top=18pt,bottom=18pt
+  boxrule=0.8pt,
+  arc=3pt,
+  left=12pt,right=12pt,top=10pt,bottom=10pt
 ]
   \centering
-  {\large\bfseries\color{juNavy}OFFICIAL PLAGIARISM VERIFICATION ATTACHMENT}\\[8pt]
-  {\normalsize\bfseries\color{juTeal}Compliance Standard: Similarity Index Strictly Below 25\%}\\[12pt]
-  \parbox{0.94\linewidth}{\small\singlespacing\color{black}
+  {\normalsize\bfseries\color{juNavy}OFFICIAL PLAGIARISM VERIFICATION ATTACHMENT}\\[5pt]
+  {\small\bfseries\color{juTeal}Compliance Standard: Similarity Index Strictly Below 25\%}\\[8pt]
+  \parbox{0.94\linewidth}{\footnotesize\singlespacing\color{black}
     This placeholder designates the official institutional location for the Turnitin / iThenticate originality report verifying that the textual similarity index of this PGDIT project report (\textbf{``\ProjectTitle''}) complies with the academic integrity regulations of the \textbf{\InstituteName, \UniversityName} (strictly below 25\%, excluding bibliography, quoted titles, and standard SQL/code syntax).
 
-    \vspace{8pt}
+    \vspace{5pt}
     \textit{The complete supervisor-verified plagiarism check summary printout is physically attached immediately following this page in the final spiral-bound submission copy.}
   }
 
-  \vspace{0.9cm}
-  {\small\singlespacing
+  \vspace{0.35cm}
+  {\footnotesize\singlespacing
   \begin{tabular}{rl}
-    \textbf{Student Name:}      & \StudentName \\
-    \textbf{Class Roll No.:}    & \StudentRoll \\
-    \textbf{Measured Similarity Index:} & \underline{\hspace{3.0cm}} \% \quad (Threshold: $<$ 25\%) \\
-    \textbf{Verification Tool:} & Turnitin / Institutional Plagiarism Checker \\
-    \textbf{Verification Date:} & \underline{\hspace{3.8cm}} \\
+    \textbf{Group Lead:}          & \StudentOneName\ (ID: \StudentOneID) \\
+    \textbf{Team Member:}         & \StudentTwoName\ (ID: \StudentTwoID) \\
+    \textbf{Session:}             & \StudentSession \\
+    \textbf{Measured Similarity:} & \underline{\hspace{2.6cm}} \% \quad (Threshold: $<$ 25\%) \\
+    \textbf{Verification Tool:}   & Turnitin / Institutional Plagiarism Checker \\
+    \textbf{Verification Date:}   & \underline{\hspace{3.4cm}} \\
   \end{tabular}}
 
-  \vspace{1.1cm}
+  \vspace{0.6cm}
   \begin{flushright}
-    \begin{minipage}{0.52\textwidth}
-      \centering\small\singlespacing
-      \rule{0.90\linewidth}{0.5pt}\\[4pt]
+    \begin{minipage}{0.58\textwidth}
+      \centering\footnotesize\singlespacing
+      \rule{0.90\linewidth}{0.6pt}\\[3pt]
       \textbf{\SupervisorName}\\
-      Project Supervisor Signature \& Seal\\
-      \InstituteName, \UniversityName
+      \SupervisorDesignation, \InstituteName, \UniversityName\\
+      Project Supervisor Signature \& Seal
     \end{minipage}
   \end{flushright}
 \end{tcolorbox}

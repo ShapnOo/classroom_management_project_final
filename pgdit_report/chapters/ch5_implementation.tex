@@ -112,7 +112,7 @@ The teacher cockpit (\code{/dashboard/teacher/classrooms/[id]}) coordinates four
 
 \begin{itemize}
   \item \textbf{Stateful In-App Slide Presentation:} Both PDF and PPTX lecture decks are parsed directly inside the browser using \code{pdfjs-dist} and \code{jszip}. Navigating slides invokes \code{PUT /api/teacher/materials/slide-state/:materialId}, updating \code{material\_slide\_states} and \code{syllabus\_topics.completed\_slides} so the next lecture resumes at the exact prior frame. Freehand pen strokes drawn over slides persist as structured vector paths inside \code{slide\_annotations.drawings}.
-  \item \textbf{6-Digit Live Self-Attendance PIN:} Listing~\ref{lst:live_pin} illustrates how \code{generateCheckinPin()} automatically creates or reuses today's \code{class\_session}, invalidates stale codes, and persists a random 6-digit PIN in \code{live\_attendance\_codes}. Students inside the matching batch enter the PIN on their classroom page, triggering an atomic \code{ON CONFLICT (session\_id, student\_id) DO UPDATE} into \code{attendance\_records}.
+  \item \textbf{6-Digit Live Self-Attendance PIN:} Listing~\ref{lst:live_pin} illustrates how \code{generateCheckinPin()} automatically creates or reuses today's \code{class\_session}, invalidates stale codes, and persists a random 6-digit PIN in \code{live\_attendance\_codes}. Students inside the matching batch enter the PIN on their classroom page, triggering an atomic \code{ON CONFLICT} upsert on \code{(session\_id, student\_id)} into \code{attendance\_records}.
   \item \textbf{Real-Time Concept Polls:} Instructors launch timed A/B/C/D comprehension checks (\code{live\_polls}) while students submit deduplicated responses (\code{live\_poll\_votes}) aggregated live on the instructor cockpit.
 \end{itemize}
 
@@ -185,7 +185,7 @@ Complementing the radar, \code{getRescheduleAvailability()} in \code{reschedule.
 
 \subsection{Cryptographic Transcript Signing and Verification}
 
-Every printed official transcript embeds a scannable QR code pointing to \code{/verify/transcript/SC-<ROLL\_NO>-<10\_HEX\_SIG>}. Listing~\ref{lst:hmac_verify} illustrates the deterministic HMAC-SHA256 signing and verification algorithm in \code{backend/src/controllers/public/verify.controller.ts}, which requires zero extra database lookup tokens while guaranteeing tamper resistance against forged roll numbers or grade sheets.
+Every printed official transcript embeds a scannable QR code pointing to \apiurl{/verify/transcript/SC-<ROLL_NO>-<10_HEX_SIG>}. Listing~\ref{lst:hmac_verify} illustrates the deterministic HMAC-SHA256 signing and verification algorithm in \apiurl{backend/src/controllers/public/verify.controller.ts}, which requires zero extra database lookup tokens while guaranteeing tamper resistance against forged roll numbers or grade sheets.
 
 \begin{lstlisting}[language=TypeScript, caption={Deterministic HMAC-SHA256 Transcript Verification (\code{backend/src/controllers/public/verify.controller.ts}).}, label={lst:hmac_verify}]
 export function computeTranscriptCode(rollNo: string): string {

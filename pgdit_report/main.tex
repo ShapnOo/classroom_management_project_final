@@ -1,68 +1,80 @@
 % ============================================================================
-% main.tex — Master File for PGDIT Project Report
+% main.tex — Master File Following Official JU IIT PGDIT Template (rac.sty)
 % Scholaris: A Full-Stack Academic & Classroom Management System
-% Institute of Information Technology (IIT), Jahangirnagar University
+% Group Lead: Tahmid Afsar Shapno (ID: 25315)
+% Team Member: Md. Mehedi Hasan (ID: 25333)
+% Supervisor: Md. Mahmudur Rahman, Lecturer, IIT, Jahangirnagar University
 % ============================================================================
-\documentclass[12pt, a4paper, oneside]{report}
+\documentclass[reqno,12pt,a4paper,oneside]{report}
 
 \input{config}
 
 \begin{document}
 
 % ============================================================================
-% PRELIMINARY PAGES (ROMAN NUMERALS)
+% TITLE PAGE (Official JU IIT rac.sty Layout Adapted for 2-Member Group)
 % ============================================================================
-\pagenumbering{Alph}
-\input{preliminaries/cover}
-\clearpage
+\titlepage
+  {\ProjectTitle}
+  {%
+    \begin{tabular}{@{}l@{\qquad}l@{}}
+      \textbf{\StudentOneName} & (ID: \StudentOneID, Group Lead) \\[3pt]
+      \textbf{\StudentTwoName} & (ID: \StudentTwoID) \\
+    \end{tabular}%
+  }
+  {\DegreeName}
+  {Information Technology}
+  {\SubmissionDate}
+  {%
+    \textbf{\SupervisorName}, \SupervisorDesignation \\
+    Institute of Information Technology (IIT) \\
+    Jahangirnagar University \\
+    {\small Email: \texttt{\SupervisorEmail} \quad | \quad Phone: \SupervisorPhone}%
+  }
 
-\pagenumbering{roman}
+% ============================================================================
+% FRONT MATTER (Roman Numerals — Exact Official JU IIT Sequence)
+% ============================================================================
+\initializefrontsections
 \setcounter{page}{1}
+
+% 1. Declaration Page
+\startdeclarationpage
 \input{preliminaries/declaration}
-\clearpage
+\label{declaration}
 
+% 2. Certificate / Approval Page (With Official JU IIT Board of Examiners)
+\startcertificatepage
 \input{preliminaries/approval}
-\clearpage
+\label{Certificate}
 
+% 3. Acknowledgements Page
+\startacknowledgementspage
 \input{preliminaries/acknowledgement}
-\clearpage
+\label{Acknowledgements}
 
+% 4. Abstract Page
+\startabstractpage
 \input{preliminaries/abstract}
-\clearpage
+\label{Abstract}
 
-% Table of Contents
-\phantomsection
-\addcontentsline{toc}{chapter}{Table of Contents}
-{\singlespacing
-\tableofcontents
-}
-\clearpage
-
-% List of Figures
-\phantomsection
-\addcontentsline{toc}{chapter}{List of Figures}
-{\singlespacing
-\listoffigures
-}
-\clearpage
-
-% List of Tables
-\phantomsection
-\addcontentsline{toc}{chapter}{List of Tables}
-{\singlespacing
-\listoftables
-}
-\clearpage
-
-% List of Abbreviations
+% 5. List of Abbreviations
+\listofabbreviations
 \input{preliminaries/abbreviations}
-\clearpage
+
+% 6. List of Notations (Included per official thesis.tex structure)
+\listofnotations
+\input{preliminaries/notations}
+
+% 7. List of Figures, List of Tables, and Table of Contents (Exact thesis.tex order)
+\listoffigures
+\listoftables
+\tableofcontents
 
 % ============================================================================
-% MAIN REPORT BODY (ARABIC NUMERALS)
+% MAIN CHAPTERS (Arabic Page Numbers, Roman Chapter Numbers per rac.sty)
 % ============================================================================
-\pagenumbering{arabic}
-\setcounter{page}{1}
+\startthechapters
 
 \input{chapters/ch1_introduction}
 \input{chapters/ch2_literature_review}
@@ -73,21 +85,18 @@
 \input{chapters/ch7_conclusion}
 
 % ============================================================================
-% REFERENCES (IEEE STYLE)
+% REFERENCES (Official JU IIT ieeetr Style)
 % ============================================================================
-\clearpage
-\phantomsection
-\addcontentsline{toc}{chapter}{References}
-\renewcommand{\bibname}{References}
+\startbibliography
 {\singlespacing
-\bibliographystyle{IEEEtran}
+\bibliographystyle{ieeetr}
 \bibliography{references}
 }
 
 % ============================================================================
-% APPENDICES
+% APPENDICES (Official JU IIT rac.sty Appendix Structure)
 % ============================================================================
-\appendix
+\startappendices
 \input{chapters/appendix}
 
 \end{document}

@@ -98,16 +98,37 @@ Each sprint executed a complete micro-cycle of requirement refinement, schema mi
   \item \textbf{Sprint 6 --- Security Hardening, Signature Features, and Automated QA:} Upgraded credential storage to salted \code{bcryptjs}, enforced classroom-level teacher ownership isolation (\code{ownership.ts}), removed fallback mock grading formulas, and delivered Two-Way Live Sync (6-digit PIN self check-in, live polls, persisted ink annotations), the 75\% Early-Warning Radar, Conflict-Free Reschedule Recommender, and HMAC-SHA256 QR Transcript Verification, verified via 34 automated E2E tests.
 \end{itemize}
 
+\subsection{Team Composition and Responsibility Distribution}
+
+The engineering, verification, and documentation lifecycle of \ProjectShortTitle\ was executed collaboratively by a two-member PGDIT project group under the supervision of \textbf{\SupervisorName} (\SupervisorDesignation, \InstituteName, \UniversityName). Table~\ref{tab:team_roles} outlines the primary ownership boundaries across the monorepo.
+
+\begin{table}[H]
+  \centering
+  \caption{Project Group Composition and Engineering Responsibility Matrix}
+  \label{tab:team_roles}
+  \vspace{4pt}
+  {\singlespacing\footnotesize
+  \begin{tabularx}{\textwidth}{@{}P{0.24\textwidth} C{0.10\textwidth} P{0.16\textwidth} L@{}}
+    \toprule
+    \theadrow \thcell{Team Member} & \thcell{ID} & \thcell{Group Role} & \thcell{Primary Technical Responsibilities} \\
+    \midrule
+    \textbf{\StudentOneName} & \StudentOneID & Group Lead & System architecture, 30-table PostgreSQL schema \& seed design, Express REST APIs, JWT/RBAC \& ownership security, Live Classroom Sync (PIN/Polls/Slides), HMAC verification, and E2E test suite. \\
+    \rowcolor{tableSubtleRow}
+    \textbf{\StudentTwoName} & \StudentTwoID & Team Member & Frontend UI/UX components, Public E-Onboarding wizard, Student \& Admin portal modules, Recharts analytics dashboards, usability walkthroughs, and academic documentation/diagram verification. \\
+    \bottomrule
+  \end{tabularx}}
+\end{table}
+
 \section{Organization of the Report}
 
 The remainder of this report is organized systematically across six additional chapters and two technical appendices:
 
 \begin{itemize}
-  \item \textbf{Chapter 2: Literature Review and Background Study} reviews modern learning and classroom management paradigms, evaluates four benchmark platforms (Google Classroom, Moodle, Canvas, and Microsoft Teams for Education), presents a structured comparative feature matrix, and establishes the research gap addressed by \ProjectShortTitle.
-  \item \textbf{Chapter 3: System Analysis and Requirements Specification} defines all four system stakeholders, catalogs categorized functional and non-functional requirements, conducts a four-dimensional feasibility analysis, justifies every selected technology version, and specifies development and production environment requirements.
-  \item \textbf{Chapter 4: System Design and Architecture} details the three-tier monorepo architecture, Next.js frontend and Express backend layer designs, UML Use Case models, Level-0 and Level-1 Data Flow Diagrams, three operational Sequence Diagrams, an Academic Swimlane Activity Diagram, the 30-table Entity-Relationship Diagram, a complete table-by-table Data Dictionary, database normalization analysis, and security engineering controls.
-  \item \textbf{Chapter 5: Implementation} presents the repository directory hierarchy, walks through core implemented modules with authentic source excerpts, documents the full REST API surface, and showcases key system interfaces across all user portals.
-  \item \textbf{Chapter 6: Testing, Results, and Deployment} outlines the multi-layer testing strategy, reports 30 verification test cases mapped to the automated E2E suite, analyzes API behavior and security edge cases, and describes the deployment topology and build pipeline.
-  \item \textbf{Chapter 7: Conclusion and Future Work} synthesizes project achievements, reflects candidly on current system limitations, and proposes a phased engineering roadmap for future institutional rollout.
+  \item \textbf{Chapter II: Literature Review and Background Study} reviews modern learning and classroom management paradigms, evaluates four benchmark platforms (Google Classroom, Moodle, Canvas, and Microsoft Teams for Education), presents a structured comparative feature matrix, and establishes the research gap addressed by \ProjectShortTitle.
+  \item \textbf{Chapter III: System Analysis and Requirements Specification} defines all four system stakeholders, catalogs categorized functional and non-functional requirements, conducts a four-dimensional feasibility analysis, justifies every selected technology version, and specifies development and production environment requirements.
+  \item \textbf{Chapter IV: System Design and Architecture} details the three-tier monorepo architecture, Next.js frontend and Express backend layer designs, UML Use Case models, Level-0 and Level-1 Data Flow Diagrams, three operational Sequence Diagrams, an Academic Swimlane Activity Diagram, the 30-table Entity-Relationship Diagram, a complete table-by-table Data Dictionary, database normalization analysis, and security engineering controls.
+  \item \textbf{Chapter V: Implementation} presents the repository directory hierarchy, walks through core implemented modules with authentic source excerpts, documents the full REST API surface, and showcases key system interfaces across all user portals.
+  \item \textbf{Chapter VI: Testing, Results, and Deployment} outlines the multi-layer testing strategy, reports 30 verification test cases mapped to the automated E2E suite, analyzes API behavior and security edge cases, and describes the deployment topology and build pipeline.
+  \item \textbf{Chapter VII: Conclusion and Future Work} synthesizes project achievements, reflects candidly on current system limitations, and proposes a phased engineering roadmap for future institutional rollout.
   \item \textbf{Appendices A and B} provide a complete local setup and environment configuration guide followed by the designated placeholder page for the supervisor-verified plagiarism check report.
 \end{itemize}
