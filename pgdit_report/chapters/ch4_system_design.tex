@@ -1,0 +1,272 @@
+% ============================================================================
+% chapters/ch4_system_design.tex — Chapter 4: System Design & Architecture
+% ============================================================================
+\chapter{System Design and Architecture}
+
+\section{High-Level System Architecture}
+
+\ProjectShortTitle\ is architected as a decoupled three-tier monorepo designed to separate public-facing candidate onboarding from authenticated institutional governance while consolidating all academic telemetry over a single relational store \cite{fielding2000rest}. As depicted in Figure~\ref{fig:system_architecture}, the system distributes responsibility across three cohesive architectural tiers:
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{diagrams/fig_system_architecture.pdf}
+  \caption{Three-Tier Monorepo System Architecture of \ProjectShortTitle.}
+  \label{fig:system_architecture}
+\end{figure}
+
+\begin{enumerate}
+  \item \textbf{Tier 1 --- Dual-Portal Presentation Layer:} Two independent Next.js~16 (React~19, TypeScript, Tailwind CSS~4) web applications serve distinct security trust zones. The \textit{Academic Portal} (\code{frontend/}, port \code{3000}) delivers authenticated workspaces for Administrators, Teachers, and Students alongside the public cryptographic transcript verification route (\code{/verify/transcript/[code]}). The \textit{Public Web \& E-Onboarding Portal} (\code{publicweb/}, port \code{3001}) presents interactive 3D campus visuals, institutional summary metrics, and the five-step zero-auth student onboarding funnel.
+  \item \textbf{Tier 2 --- Application and REST API Layer:} A unified Express.js~4.21 TypeScript server (\code{backend/}, port \code{5001}) exposes 169 structured REST endpoints segmented by role namespace (\code{/api/auth}, \code{/api/admin/*}, \code{/api/teacher/*}, \code{/api/student/*}, \code{/api/public/*}, and \code{/api/upload}). Every protected request traverses a deterministic middleware chain handling Cross-Origin Resource Sharing (CORS), JSON/multipart payload parsing, JWT Bearer verification, RBAC role authorization, and classroom-level ownership verification before reaching controller logic.
+  \item \textbf{Tier 3 --- Persistence and File Storage Layer:} PostgreSQL~18 (\code{scholaris\_db}) provides ACID-compliant storage across 30 normalized relational tables accessed through a shared \code{node-postgres} (\code{pg}) connection pool (\code{max: 20}, \code{idleTimeoutMillis: 30000}). Binary academic artifacts---PPTX/PDF lecture decks, statutory onboarding documents, and student assignment PDFs---are persisted via \code{multer} disk storage inside \code{backend/uploads/} and served over the static \code{/uploads} route while storing immutable metadata and relative URLs in PostgreSQL.
+\end{enumerate}
+
+\section{Frontend Architecture}
+
+\subsection{Next.js App Router Topology and Role Segregation}
+
+Both frontend portals utilize the Next.js~16 App Router convention \cite{nextjs2026docs}, organizing pages into nested route groups that mirror institutional responsibilities:
+
+\begin{itemize}
+  \item \textbf{Authentication \& Public Verification:} \code{/auth/login} renders the interactive role-selector login experience, while \code{/verify/transcript/[code]} operates outside the dashboard layout guard so external employers can validate QR-encoded transcripts without credentials.
+  \item \textbf{Shared Dashboard Shell (\code{/dashboard/layout.tsx}):} Wraps all authenticated workspaces in a persistent responsive sidebar driven by role-specific menus (\code{adminMenu}, \code{teacherMenu}, and \code{studentMenu} defined in \code{frontend/src/lib/menus.ts}), a live top navigation bar (\code{Topbar.tsx}) featuring role-aware alert notifications, and a client-side authentication guard preventing cross-role URL traversal.
+  \item \textbf{Role-Dedicated Sub-Routes:} Administrative modules reside under \code{/dashboard/admin/*} (and dynamic shared routes \code{/dashboard/[role]/*}), instructor tools live under \code{/dashboard/teacher/*} (including the interactive live classroom cockpit at \code{/dashboard/teacher/classrooms/[id]}), and student self-service views reside under \code{/dashboard/student/*} (Dashboard, Classrooms, Classroom Detail Timeline, 8-Semester Courses Roadmap, Materials Study Mode, Assignments, Class Tests, Attendance, Academic Performance, Announcements, Calendar, Profile/Digital ID, and Settings).
+\end{itemize}
+
+\subsection{State Management and Decoupled API Client}
+
+To prevent redundant HTTP round trips while keeping live dashboards responsive, \code{frontend/src/lib/api.ts} and \code{frontend/src/lib/store.tsx} implement a two-layer client data architecture:
+
+\begin{enumerate}
+  \item \textbf{Centralized HTTP Transport (\code{api.ts}):} A generic \code{request<T>()} helper automatically attaches the \code{Authorization: Bearer <token>} header from \code{authStorage}, distinguishes JSON bodies from binary \code{FormData} multipart uploads, unwraps the standardized backend envelope \code{\{ success, data, message \}}, and resolves relative file URLs (\code{/uploads/...}) against \code{API\_ORIGIN}.
+  \item \textbf{TTL-Cached Context Store (\code{store.tsx}):} A React Context provider exposes granular on-demand fetchers (\code{fetchClassrooms}, \code{fetchStudents}, \code{fetchSyllabusTopics}, etc.) equipped with a 15-second Time-To-Live (TTL) cache, concurrent in-flight request deduplication, and explicit cache invalidation (\code{invalidateCache}) following write mutations.
+\end{enumerate}
+
+\section{Backend Architecture}
+
+The Express.js backend follows a modular layered architecture separating HTTP transport routing, cross-cutting security middleware, business controllers, reusable security utilities, and SQL database initialization:
+
+\begin{itemize}
+  \item \textbf{Router Layer (\code{src/routes/}):} Mounts modular Express routers onto \code{server.ts} by privilege boundary. Notably, \code{/api/admin} enforces \code{authenticateToken} plus per-route \code{authorizeRoles("admin")} on mutations; \code{/api/teacher} enforces \code{authenticateToken} and \code{authorizeRoles("teacher", "admin")} at router level; \code{/api/student} applies \code{optionalAuth} and resolves strict authenticated student context inside controllers; and \code{/api/public} exposes unauthenticated lookup, onboarding, and transcript verification routes.
+  \item \textbf{Controller Layer (\code{src/controllers/}):} Contains domain-focused TypeScript handlers (\code{academic}, \code{activities}, \code{classrooms}, \code{reports}, \code{users}, \code{live}, \code{reschedule}, \code{student}, \code{onboarding}, and \code{verify}) that validate input payloads, verify ownership, execute parameterized SQL queries against \code{pool}, and normalize snake\_case database columns into clean camelCase DTOs.
+  \item \textbf{Response and Error Standardization (\code{src/utils/response.ts}):} Every successful response returns \code{\{ success: true, message, data \}}, while errors return consistent HTTP status codes (\code{400}, \code{401}, \code{403}, \code{404}, \code{409}, \code{500}) with human-readable error strings. Unmatched paths fall through to a JSON 404 handler and a centralized Express error middleware.
+  \item \textbf{Idempotent Database Bootstrap (\code{src/db/init.ts}):} On startup, \code{initDatabase()} executes \code{schema.sql}, applies additive \code{ALTER TABLE ... ADD COLUMN IF NOT EXISTS} and auxiliary \code{CREATE TABLE IF NOT EXISTS} statements, upgrades any legacy non-bcrypt password rows transparently, and verifies the 100-student production seed baseline.
+\end{itemize}
+
+\section{Use Case Modeling}
+
+Figure~\ref{fig:use_case} illustrates the complete UML Use Case model across all four system actors (Administrator, Teacher/Faculty, Student, and Public Visitor/Verifier) and fourteen core behavioral capabilities (\code{UC-01} through \code{UC-14}).
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{diagrams/fig_use_case.pdf}
+  \caption{UML Use Case Diagram Covering All Four Actors and Core System Boundaries.}
+  \label{fig:use_case}
+\end{figure}
+
+Tables~\ref{tab:uc_specs_1} and~\ref{tab:uc_specs_2} present formal Use Case Specifications for five mission-critical academic workflows.
+
+\begin{table}[H]
+  \centering
+  \caption{Detailed Use Case Specifications --- Onboarding, Candidate Approval, and Live PIN Check-In.}
+  \label{tab:uc_specs_1}
+  {\singlespacing\footnotesize
+  \begin{tabularx}{\textwidth}{@{}P{0.18\textwidth} L@{}}
+    \toprule
+    \theadrow \thcell{Field} & \thcell{Specification Details} \\
+    \midrule
+    \multicolumn{2}{@{}l}{\textbf{\color{juNavy}UC-08: Five-Step OTP Student E-Onboarding}} \\
+    \textbf{Primary Actor} & Newly Admitted Candidate (Public Portal, port 3001) \\
+    \textbf{Preconditions} & Registrar has pre-registered the candidate's admission roll number and batch in \code{students}. \\
+    \textbf{Main Flow} & (1) Candidate enters Roll No. (\code{POST /api/public/onboarding/lookup}); (2) Backend generates a 6-digit OTP in \code{student\_otps}; (3) Candidate submits OTP (\code{/verify-otp}); (4) Candidate enters parents' names, DOB, blood group, NID, and address; (5) Candidate uploads 6 statutory documents via \code{POST /api/upload/file} and sets a portal password (\code{/submit}). \\
+    \textbf{Alternate Flow} & Invalid or expired OTP returns HTTP \code{400}, blocking progression to Step 3. \\
+    \textbf{Postconditions} & Password stored as salted \code{bcryptjs} hash; 6 document URLs saved in \code{documents} JSONB; \code{verification\_status} becomes \code{Pending Approval}. \\
+    \midrule
+    \multicolumn{2}{@{}l}{\textbf{\color{juNavy}UC-02: Administrator Verification and Approval of Onboarded Student}} \\
+    \textbf{Primary Actor} & System Administrator (Academic Portal, port 3000) \\
+    \textbf{Preconditions} & Candidate has submitted onboarding documents; Admin is authenticated with \code{admin} role JWT. \\
+    \textbf{Main Flow} & (1) Admin opens Students Directory and filters pending dossiers; (2) Admin inspects bio-data and all 6 uploaded statutory files; (3) Admin clicks Approve (\code{POST /api/admin/users/students/:id/approve}). \\
+    \textbf{Alternate Flow} & Admin clicks Reject (\code{/reject}), setting \code{verification\_status='Rejected'} and preventing student login with HTTP \code{403}. \\
+    \textbf{Postconditions} & Student status updates to \code{Verified}/\code{Active} with \code{verified\_at} timestamp, unlocking Student Portal login. \\
+    \midrule
+    \multicolumn{2}{@{}l}{\textbf{\color{juNavy}UC-05 \& UC-11: Live 6-Digit Self-Attendance PIN Check-In}} \\
+    \textbf{Primary Actors} & Teacher (Classroom Owner) and Enrolled Student \\
+    \textbf{Preconditions} & Teacher owns the target classroom; Student belongs to the classroom's assigned batch. \\
+    \textbf{Main Flow} & (1) Teacher launches live session and generates a 6-digit PIN valid for 15 minutes (\code{POST /api/teacher/classrooms/:id/checkin-pin}); (2) Backend creates/reuses today's \code{class\_session} and expires prior PINs; (3) Student submits the 6-digit PIN (\code{POST /api/student/classrooms/:id/checkin}); (4) Backend validates expiry and executes an atomic \code{UPSERT} into \code{attendance\_records}. \\
+    \textbf{Alternate Flow} & Expired or mismatched PIN returns HTTP \code{400}; non-owner teacher receives HTTP \code{403}. \\
+    \textbf{Postconditions} & Student marked \code{present}; Teacher's live attendance counter increments immediately. \\
+    \bottomrule
+  \end{tabularx}}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \caption{Detailed Use Case Specifications --- Weighted Evaluation Publishing and HMAC Transcript Verification.}
+  \label{tab:uc_specs_2}
+  {\singlespacing\footnotesize
+  \begin{tabularx}{\textwidth}{@{}P{0.18\textwidth} L@{}}
+    \toprule
+    \theadrow \thcell{Field} & \thcell{Specification Details} \\
+    \midrule
+    \multicolumn{2}{@{}l}{\textbf{\color{juNavy}UC-06: Policy-Driven Final Evaluation and Transcript Publishing}} \\
+    \textbf{Primary Actor} & Teacher / Faculty Member (or Administrator) \\
+    \textbf{Preconditions} & Classroom has continuous marks (\code{grade\_records}), attendance records, and a configured \code{evaluation\_policy} totaling 100 marks. \\
+    \textbf{Main Flow} & (1) Teacher configures or reviews course mark weights (\code{PUT /api/teacher/classrooms/:id/policy}); (2) System aggregates real CT, Assignment, Attendance, Midterm, and Final Exam marks without synthetic fallbacks; (3) Teacher verifies computed totals, letter grades (A+ to F), and grade points (4.00--0.00); (4) Teacher publishes batch results (\code{POST /api/teacher/evaluation/publish}). \\
+    \textbf{Alternate Flow} & Cross-teacher attempt on an unowned classroom is rejected with HTTP \code{403}. \\
+    \textbf{Postconditions} & Transcript rows upserted into \code{student\_transcripts} on unique \code{(student\_id, course\_id)}; Student Recharts GPA charts and Admin reports immediately reflect official grades. \\
+    \midrule
+    \multicolumn{2}{@{}l}{\textbf{\color{juNavy}UC-09: Public Cryptographic Transcript Verification (QR / HMAC-SHA256)}} \\
+    \textbf{Primary Actor} & External Employer, Admissions Officer, or Student \\
+    \textbf{Preconditions} & Printed or digital transcript embeds a verification code \code{SC-<ROLL\_NO>-<10\_HEX\_SIG>} and QR URL. \\
+    \textbf{Main Flow} & (1) Verifier scans QR code opening \code{/verify/transcript/[code]}; (2) Frontend calls \code{GET /api/public/verify-transcript/:code}; (3) Server extracts \code{rollNo}, recomputes \code{HMAC-SHA256(secret, "scholaris-transcript:" + rollNo)}, and matches the 10-character hex signature; (4) Server queries live \code{student\_transcripts} and computes weighted CGPA. \\
+    \textbf{Alternate Flow} & Tampered roll number or invalid signature triggers HTTP \code{403} Signature Mismatch. \\
+    \textbf{Postconditions} & Authentic student identity, verified badge, CGPA, credits completed, and course-by-course grades displayed in real time. \\
+    \bottomrule
+  \end{tabularx}}
+\end{table}
+
+\section{Data Flow Diagrams}
+
+Structured data-flow modeling traces how institutional inputs transform into persistent records and analytical outputs across system boundaries.
+
+\subsection{Context-Level Data Flow Diagram (DFD Level 0)}
+
+Figure~\ref{fig:dfd_level0} models \ProjectShortTitle\ as a single central process (\textbf{Process~0.0}) exchanging structured data streams with four external entities: Administrators submit academic structure configurations, onboarding approvals, and batch promotions while receiving institutional analytics and promotion audit logs; Teachers transmit lecture sessions, slide states, check-in PINs, concept polls, and evaluations while consuming student rosters, uploaded assignments, and 75\% Early-Warning Radar alerts; Students submit PIN check-ins, poll votes, and assignment PDFs while retrieving timelines, materials, and CGPA reports; and Public Visitors submit admission lookup parameters, OTPs, six statutory documents, or transcript verification codes while receiving onboarding confirmations and verified transcript sheets.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{diagrams/fig_dfd_level0.pdf}
+  \caption{Context-Level Data Flow Diagram (DFD Level 0) for \ProjectShortTitle.}
+  \label{fig:dfd_level0}
+\end{figure}
+
+\subsection{Level-1 Data Flow Diagram}
+
+Figure~\ref{fig:dfd_level1} decomposes Process~0.0 into seven specialized functional subsystems (\textbf{1.0} through \textbf{7.0}) coordinated around five logical PostgreSQL and filesystem data stores (\textbf{D1} through \textbf{D5}). Positioning the data stores along a central persistence bus illustrates how identity records (\textbf{D1}), academic catalogs (\textbf{D2}), live classroom telemetry (\textbf{D3}), coursework artifacts (\textbf{D4}), and final transcripts (\textbf{D5}) remain decoupled across processes yet strictly consistent through relational foreign keys.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{diagrams/fig_dfd_level1.pdf}
+  \caption{Level-1 Data Flow Diagram Showing Functional Processes and Logical Data Stores.}
+  \label{fig:dfd_level1}
+\end{figure}
+
+\section{Sequence and Activity Diagrams}
+
+To specify dynamic runtime collaboration across browser clients, Express controllers, security middleware, and PostgreSQL, three operational Sequence Diagrams and one cross-role Swimlane Activity Diagram were modeled directly from the implemented request lifecycles.
+
+\subsection{Sequence Diagram 1: Authentication, bcrypt Hashing, and JWT RBAC}
+
+Figure~\ref{fig:seq_auth} details the end-to-end authentication flow in \code{auth.controller.ts}, \code{password.ts}, \code{auth.ts}, and \code{ownership.ts}. After case-insensitive email lookup, the backend verifies passwords via \code{bcrypt.compare()} (transparently rehashing legacy plaintext entries if encountered), blocks unapproved or rejected students with HTTP~\code{403}, signs a 7-day JWT Bearer token, and validates every subsequent API request against both role membership and classroom ownership.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{diagrams/fig_seq_auth.pdf}
+  \caption{Sequence Diagram for Salted \code{bcryptjs} Authentication, Student Approval Guard, and JWT/RBAC Enforcement.}
+  \label{fig:seq_auth}
+\end{figure}
+
+\subsection{Sequence Diagram 2: Five-Step E-Onboarding and Classroom Allocation}
+
+Figure~\ref{fig:seq_onboarding} captures the cross-portal orchestration linking \code{publicweb/} (port~\code{3001}) and \code{frontend/} (port~\code{3000}). A newly admitted student verifies identity through a 6-digit OTP persisted in \code{student\_otps}, uploads six statutory documents to \code{/api/upload/file}, and enters the registrar approval queue. Once the Administrator approves the dossier and allocates a classroom binding Course, Batch, Teacher, and Room, the student gains immediate access to all assigned classroom streams.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{diagrams/fig_seq_onboarding_classroom.pdf}
+  \caption{Sequence Diagram for Public 5-Step Student E-Onboarding, Admin Approval, and Classroom Allocation.}
+  \label{fig:seq_onboarding}
+\end{figure}
+
+\subsection{Sequence Diagram 3: Live PIN Sync, Assignment Grading, and Transcript Verification}
+
+Figure~\ref{fig:seq_live} traces the instructional and assessment loop from live classroom check-in to external verification. The teacher generates an expiring 6-digit PIN backed by \code{live\_attendance\_codes}, students check in atomically into \code{attendance\_records}, upload PDF assignment solutions via multipart disk upload, receive continuous evaluation grades, and obtain official transcripts verifiable via deterministic HMAC-SHA256 signatures.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{diagrams/fig_seq_assignment_live.pdf}
+  \caption{Sequence Diagram for Live Classroom PIN Check-In, Assignment Grading, and Cryptographic Transcript Verification.}
+  \label{fig:seq_live}
+\end{figure}
+
+\subsection{Activity Diagram: Core Academic Semester Lifecycle}
+
+Figure~\ref{fig:activity_academic} synthesizes the complete semester operational flow across Administrator, Teacher, and Student/Verifier swimlanes, illustrating how onboarding dossiers feed administrative approval, classroom allocation drives live lecture telemetry, coursework and attendance feed the 75\% eligibility gate, and verified final transcripts feed cohort-wide batch promotion.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{diagrams/fig_activity_academic.pdf}
+  \caption{Cross-Role Swimlane Activity Diagram for End-to-End Semester Academic Operations.}
+  \label{fig:activity_academic}
+\end{figure}
+
+\section{Database Design}
+
+\subsection{Entity-Relationship (ER) Diagram}
+
+The relational persistence layer in \code{backend/src/db/schema.sql} and \code{backend/src/db/init.ts} comprises exactly \textbf{30 PostgreSQL tables} organized across four tightly coupled structural domains: Academic Structure (6 tables), Identity, Roles \& E-Onboarding (5 tables), Classrooms, Schedules, Materials \& Live Sync (11 tables), and Coursework, Grading, Transcripts, Promotions \& Governance (8 tables). Figure~\ref{fig:er_diagram} presents the complete Entity-Relationship architecture showing primary keys, foreign keys, unique composite constraints, and inter-domain cardinalities.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{diagrams/fig_er_diagram.pdf}
+  \caption{Complete 30-Table PostgreSQL Entity-Relationship Diagram Grouped by Academic Domain.}
+  \label{fig:er_diagram}
+\end{figure}
+
+\subsection{Complete Relational Data Dictionary (All 30 PostgreSQL Tables)}
+
+Every table, column, PostgreSQL data type, key/constraint, and operational role extracted directly from \code{schema.sql} and \code{init.ts} is formally documented below in Tables~\ref{tab:dd_programs} through~\ref{tab:dd_app_settings}.
+
+\input{chapters/ch4_data_dictionary}
+
+\subsection{Indexing Strategy}
+
+To guarantee sub-100~ms analytical queries across student rosters, grade ledgers, and transcript lookups as enrollment grows across multiple batches, \ProjectShortTitle\ provisions eleven explicit B-tree secondary indexes alongside automatic primary-key and unique-constraint indexes, summarized in Table~\ref{tab:db_indexes}.
+
+\begin{table}[H]
+  \centering
+  \caption{Explicit PostgreSQL Secondary Indexes Defined in \code{schema.sql} and \code{init.ts}.}
+  \label{tab:db_indexes}
+  {\singlespacing\footnotesize
+  \begin{tabularx}{\textwidth}{@{}P{0.34\textwidth} P{0.23\textwidth} P{0.18\textwidth} L@{}}
+    \toprule
+    \theadrow \thcell{Index Name} & \thcell{Table} & \thcell{Indexed Column} & \thcell{Query Optimization Target} \\
+    \midrule
+    \code{idx\_course\_materials\_classroom} & \code{course\_materials} & \code{classroom\_id} & Fast classroom lecture deck listing \\
+    \code{idx\_course\_materials\_course} & \code{course\_materials} & \code{course\_id} & Shared curriculum material queries \\
+    \code{idx\_student\_transcripts\_student} & \code{student\_transcripts} & \code{student\_id} & Student CGPA \& public HMAC lookup \\
+    \code{idx\_student\_transcripts\_course} & \code{student\_transcripts} & \code{course\_id} & Course pass-rate \& grade analytics \\
+    \code{idx\_student\_transcripts\_semester} & \code{student\_transcripts} & \code{semester} & Session-semester result sheet joins \\
+    \code{idx\_students\_batch} & \code{students} & \code{batch\_id} & Batch roster, promotion \& radar CTE \\
+    \code{idx\_classrooms\_batch} & \code{classrooms} & \code{batch\_id} & Student portal classroom resolution \\
+    \code{idx\_grade\_records\_student} & \code{grade\_records} & \code{student\_id} & Individual student gradebook fetches \\
+    \code{idx\_attendance\_records\_student} & \code{attendance\_records} & \code{student\_id} & Student attendance percentage checks \\
+    \code{idx\_class\_reschedules\_teacher} & \code{class\_reschedules} & \code{requested\_by\_teacher\_id} & Instructor outgoing reschedule list \\
+    \code{idx\_class\_reschedules\_target\_teacher} & \code{class\_reschedules} & \code{target\_teacher\_id} & Incoming peer slot-swap approvals \\
+    \code{idx\_assignment\_submissions\_assignment} & \code{assignment\_submissions} & \code{assignment\_id} & Teacher grading queue per assignment \\
+    \code{idx\_assignment\_submissions\_student} & \code{assignment\_submissions} & \code{student\_id} & Student submission history view \\
+    \code{idx\_material\_slide\_states\_mat} & \code{material\_slide\_states} & \code{material\_id} & Instant slide-resume state lookup \\
+    \bottomrule
+  \end{tabularx}}
+\end{table}
+
+\subsection{Normalization Analysis (1NF, 2NF, 3NF) and Controlled JSONB Design}
+
+The \ProjectShortTitle\ schema was engineered in adherence to Codd's relational normalization principles \cite{codd1970relational, elmasri2016fundamentals}:
+
+\begin{itemize}
+  \item \textbf{First Normal Form (1NF):} Every table possesses a surrogate UUID primary key (\code{VARCHAR(64)}) and stores atomic scalar fields for all relational attributes (roll numbers, dates, numeric marks, attendance statuses). Multi-valued academic records such as weekly class meetings, individual student attendance marks, assignment submissions, and poll votes are decomposed into dedicated child relations (\code{class\_schedules}, \code{attendance\_records}, \code{assignment\_submissions}, \code{live\_poll\_votes}) rather than comma-delimited strings.
+  \item \textbf{Second Normal Form (2NF):} Because all entities use single-column UUID primary keys (with composite natural business keys enforced via \code{UNIQUE} constraints such as \code{(session\_id, student\_id)}, \code{(student\_id, course\_id)}, and \code{(poll\_id, student\_id)}), no non-key attribute exhibits partial functional dependency on a subset of a candidate key.
+  \item \textbf{Third Normal Form (3NF):} Transitive dependencies are eliminated by factoring hierarchical entities cleanly: \code{students} references \code{batch\_id} (never duplicating \code{program\_id} or \code{session\_id}), \code{classrooms} references \code{course\_id}, \code{batch\_id}, and \code{teacher\_id} (resolving course titles, credit weights, and faculty designations via SQL joins), and role-specific profiles (\code{admins}, \code{teachers}, \code{students}) extend a unified \code{users} authentication supertype via shared primary-foreign keys (\code{id REFERENCES users(id) ON DELETE CASCADE}).
+  \item \textbf{Controlled PostgreSQL \code{JSONB} Usage:} Five deliberately bounded document columns (\code{students.documents}, \code{classrooms.evaluation\_policy}, \code{class\_sessions.slide\_summary}, \code{slide\_annotations.drawings}, and \code{live\_polls.options}) leverage PostgreSQL's binary JSON (\code{JSONB}) engine \cite{postgresql2025docs}. These payloads represent self-contained, variable-length UI state blobs (such as freehand canvas stroke coordinates per slide or dynamic poll option arrays) that are always read and written atomically with their parent entity, avoiding dozens of fine-grained join tables without compromising transactional consistency.
+\end{itemize}
+
+\section{Security and Authentication Design}
+
+Because academic systems store legally sensitive student dossiers and official grade records, security controls are applied across every request boundary following OWASP guidelines \cite{owasp2021top10}:
+
+\begin{enumerate}
+  \item \textbf{Adaptive Salted Password Hashing (\code{bcryptjs}):} Plaintext credentials are never persisted. \code{backend/src/utils/password.ts} hashes every user password with 10 salt rounds using the Blowfish-based \code{bcrypt} scheme \cite{provos1999bcrypt}, protecting stored digests against rainbow-table and brute-force attacks. A transparent migration check automatically upgrades any legacy pre-hashed row on server boot or login.
+  \item \textbf{Stateless JWT Authentication and Student Gatekeeping:} Upon successful authentication, \code{generateToken()} issues a signed HS256 JWT (\code{expiresIn: "7d"}) containing minimal claims (\code{id}, \code{email}, \code{role}, \code{name}) \cite{jones2015jwt}. Prior to token issuance, student logins inspect \code{students.verification\_status}, rejecting \code{Pending Approval} or \code{Rejected} dossiers with HTTP~\code{403}.
+  \item \textbf{Two-Tier RBAC and Classroom Ownership Isolation:} Coarse-grained role middleware (\code{authorizeRoles}) protects route namespaces, while fine-grained resource helpers (\code{canAccessClassroomAsTeacherOrAdmin} and \code{canAccessClassroomRecord} in \code{ownership.ts}) verify that a teacher can mutate sessions, attendance, assignments, tests, materials, or transcripts \textit{only} for classrooms explicitly assigned to their resolved \code{teachers.id}.
+  \item \textbf{SQL Injection and XSS Mitigation:} All database queries across controllers use PostgreSQL bound parameter placeholders (\code{\$1, \$2, ...}) via \code{pg}, strictly separating SQL syntax from untrusted user input. Where dynamic table lookup is required inside \code{canAccessClassroomRecord()}, table names are validated against a compile-time TypeScript whitelist (\code{ALLOWED\_CLASSROOM\_TABLES}). On the frontend, React~19's automatic JSX escaping eliminates reflected and stored Cross-Site Scripting (XSS) vectors.
+  \item \textbf{Cryptographic Transcript Integrity (HMAC-SHA256):} Rather than relying on easily guessable sequential receipt numbers, \code{verify.controller.ts} signs every student roll number with server-held secret key material using HMAC-SHA256 (\code{SC-<ROLL\_NO>-<10\_HEX\_SIG>}) \cite{krawczyk1997hmac}. Any alteration to a printed roll number or verification code fails constant comparison against the recomputed signature, returning HTTP~\code{403}.
+\end{enumerate}

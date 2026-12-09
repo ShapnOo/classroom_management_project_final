@@ -1,0 +1,30 @@
+flowchart TB
+    Public[Public / Candidate] & Admin[Administrator] & Teacher[Teacher] & Student[Student]
+
+    P1((1.0 Identity &<br/>JWT Auth))
+    P2((2.0 E-Onboarding<br/>& Verification))
+    P3((3.0 Academic &<br/>Schedule Setup))
+    P4((4.0 Live Classroom<br/>& Continuity))
+    P5((5.0 Coursework &<br/>Assessment Engine))
+    P6((6.0 Analytics, Radar<br/>& Promotion))
+    P7((7.0 Transcript &<br/>HMAC Verifier))
+
+    D1[(D1: Identity & Profiles)]
+    D2[(D2: Academic Catalog)]
+    D3[(D3: Live Classroom)]
+    D4[(D4: Grades & Files)]
+    D5[(D5: Transcripts & Logs)]
+
+    Public --> P2 & P7
+    Admin --> P1 & P2 & P3 & P6
+    Teacher --> P1 & P3 & P4 & P5 & P6
+    Student --> P1 & P4 & P5 & P7
+
+    P1 <--> D1
+    P2 <--> D1
+    P3 <--> D2
+    P4 <--> D3
+    P5 <--> D4
+    P5 --> P6 --> P7
+    P6 <--> D3 & D5
+    P7 <--> D5

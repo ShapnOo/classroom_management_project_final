@@ -1,0 +1,93 @@
+% ============================================================================
+% main.tex — Master File for PGDIT Project Report
+% Scholaris: A Full-Stack Academic & Classroom Management System
+% Institute of Information Technology (IIT), Jahangirnagar University
+% ============================================================================
+\documentclass[12pt, a4paper, oneside]{report}
+
+\input{config}
+
+\begin{document}
+
+% ============================================================================
+% PRELIMINARY PAGES (ROMAN NUMERALS)
+% ============================================================================
+\pagenumbering{roman}
+
+\input{preliminaries/cover}
+\clearpage
+
+\setcounter{page}{1}
+\input{preliminaries/declaration}
+\clearpage
+
+\input{preliminaries/approval}
+\clearpage
+
+\input{preliminaries/acknowledgement}
+\clearpage
+
+\input{preliminaries/abstract}
+\clearpage
+
+% Table of Contents
+\phantomsection
+\addcontentsline{toc}{chapter}{Table of Contents}
+{\singlespacing
+\tableofcontents
+}
+\clearpage
+
+% List of Figures
+\phantomsection
+\addcontentsline{toc}{chapter}{List of Figures}
+{\singlespacing
+\listoffigures
+}
+\clearpage
+
+% List of Tables
+\phantomsection
+\addcontentsline{toc}{chapter}{List of Tables}
+{\singlespacing
+\listoftables
+}
+\clearpage
+
+% List of Abbreviations
+\input{preliminaries/abbreviations}
+\clearpage
+
+% ============================================================================
+% MAIN REPORT BODY (ARABIC NUMERALS)
+% ============================================================================
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+\input{chapters/ch1_introduction}
+\input{chapters/ch2_literature_review}
+\input{chapters/ch3_system_analysis}
+\input{chapters/ch4_system_design}
+\input{chapters/ch5_implementation}
+\input{chapters/ch6_testing_deployment}
+\input{chapters/ch7_conclusion}
+
+% ============================================================================
+% REFERENCES (IEEE STYLE)
+% ============================================================================
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{References}
+\renewcommand{\bibname}{References}
+{\singlespacing
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+}
+
+% ============================================================================
+% APPENDICES
+% ============================================================================
+\appendix
+\input{chapters/appendix}
+
+\end{document}

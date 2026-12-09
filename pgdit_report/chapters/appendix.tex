@@ -1,0 +1,128 @@
+% ============================================================================
+% chapters/appendix.tex — Appendix A (Setup Guide) & Appendix B (Plagiarism)
+% ============================================================================
+
+\chapter{Setup and Installation Guide}
+
+This appendix documents the exact steps required to provision, configure, build, and verify the \ProjectShortTitle\ monorepo on a local macOS or Linux workstation.
+
+\section*{A.1 Prerequisites}
+\begin{itemize}
+  \item \textbf{Node.js:} v20.x LTS or newer (bundled with \code{npm} v10+).
+  \item \textbf{PostgreSQL:} v16--18 server running locally on port \code{5432} with an initialized database named \code{scholaris\_db}.
+  \item \textbf{Git \& Bash:} Standard POSIX shell for executing the unified launcher (\code{./start.sh}).
+\end{itemize}
+
+\section*{A.2 Environment Configuration (\code{backend/.env})}
+Copy \code{backend/.env.example} to \code{backend/.env} and configure database credentials and JWT signing secrets:
+
+\begin{lstlisting}[language=bash, caption={Backend Environment Template (\code{backend/.env.example}).}, numbers=none]
+# Server Configuration
+PORT=5001
+NODE_ENV=development
+
+# PostgreSQL Database Configuration
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/scholaris_db
+DB_HOST=localhost
+DB_PORT=5432
+DB_USER=postgres
+DB_PASSWORD=postgres
+DB_NAME=scholaris_db
+
+# Security & Auth
+JWT_SECRET=super_secret_jwt_key_change_in_production
+CORS_ORIGIN=http://localhost:3000,http://localhost:3001
+\end{lstlisting}
+
+\section*{A.3 Installation, Startup, Build, and E2E Verification}
+
+\begin{lstlisting}[language=bash, caption={Monorepo Setup, Launch, Production Build, and Automated QA Commands.}, numbers=none]
+# 1. Create PostgreSQL database
+createdb scholaris_db
+
+# 2. Install dependencies across backend/, frontend/, and publicweb/
+npm run install:all
+
+# 3. Start all 3 services together (Backend :5001, Portal :3000, Public :3001)
+#    Automatically runs initDatabase(), creates 30 tables & seeds 100 students
+npm run dev
+
+# 4. Run full 34-case automated End-to-End API test suite
+npm run test:e2e
+
+# 5. Verify production builds across all three packages
+npm run build:backend
+npm run build:frontend
+npm run build:publicweb
+
+# 6. Check service status or stop all running processes cleanly
+npm run status
+npm run stop
+\end{lstlisting}
+
+\section*{A.4 Pre-Seeded Institutional Verification Accounts}
+On first startup against an empty database, \code{initDatabase()} deterministically seeds 12 university programs, 15 departments, 5 academic sessions, 5 batches, 1 Super Admin, 3 faculty members, 100 students (including 10 fresh Batch~52 candidates ready for live \code{/onboarding} demonstration), 31 courses across 8 semesters, and 6 active classrooms. Table~\ref{tab:seed_creds} lists the default demonstration accounts (all stored with salted \code{bcryptjs} hashes).
+
+\begin{table}[H]
+  \centering
+  \caption{Default Seeded Accounts for Local Walkthrough and Viva Demonstration.}
+  \label{tab:seed_creds}
+  {\singlespacing\small
+  \begin{tabularx}{\textwidth}{@{}P{0.18\textwidth} P{0.26\textwidth} P{0.18\textwidth} L@{}}
+    \toprule
+    \theadrow \thcell{Role} & \thcell{Email / Roll No.} & \thcell{Password} & \thcell{Portal Scope} \\
+    \midrule
+    Super Admin & \code{admin@edu} & \code{admin123} & Full institutional setup, approvals, promotions \\
+    Teacher (CSE Chair) & \code{sam@juniv.edu} & \code{teacher123} & Classrooms CSE-101 \& CSE-305, live cockpit \\
+    Teacher (Faculty) & \code{rtkhan@juniv.edu} & \code{teacher123} & Classrooms CSE-201 \& CSE-412, slot swaps \\
+    Verified Student & \code{fa25a1@edu} & \code{student123} & Batch 51 (FA25-A), transcripts, timeline, polls \\
+    Onboarding Candidate & Roll: \code{SP26A001} & Set during flow & Public 5-step OTP e-onboarding (\code{:3001/onboarding}) \\
+    \bottomrule
+  \end{tabularx}}
+\end{table}
+
+% ============================================================================
+% APPENDIX B: PLAGIARISM CHECK REPORT PLACEHOLDER PAGE
+% ============================================================================
+\clearpage
+\chapter{Plagiarism Check Report (Similarity Index $<$ 25\%)}
+
+\vspace*{1.2cm}
+
+\begin{tcolorbox}[
+  colback=placeholderBg,
+  colframe=juNavy,
+  boxrule=1.0pt,
+  arc=4pt,
+  left=18pt,right=18pt,top=26pt,bottom=26pt
+]
+  \centering
+  {\Large\bfseries\color{juNavy}OFFICIAL PLAGIARISM VERIFICATION ATTACHMENT}\\[12pt]
+  {\large\bfseries\color{juTeal}Compliance Standard: Similarity Index Strictly Below 25\%}\\[16pt]
+  \parbox{0.92\linewidth}{\normalsize\color{black}
+    This placeholder designates the official institutional location for the Turnitin / iThenticate originality report verifying that the textual similarity index of this PGDIT project report (\textbf{``\ProjectTitle''}) complies with the academic integrity regulations of the \textbf{\InstituteName, \UniversityName} (strictly below 25\%, excluding bibliography, quoted titles, and standard SQL/code syntax).
+
+    \vspace{10pt}
+    \textit{The complete supervisor-verified plagiarism check summary printout is physically attached immediately following this page in the final spiral-bound submission copy.}
+  }
+
+  \vspace{1.4cm}
+  \begin{tabular}{rl}
+    \textbf{Student Name:}      & \StudentName \\
+    \textbf{Class Roll No.:}    & \StudentRoll \\
+    \textbf{Measured Similarity Index:} & \underline{\hspace{3.2cm}} \% \quad (Threshold: $<$ 25\%) \\
+    \textbf{Verification Tool:} & Turnitin / Institutional Plagiarism Checker \\
+    \textbf{Verification Date:} & \underline{\hspace{4.2cm}} \\
+  \end{tabular}
+
+  \vspace{1.8cm}
+  \begin{flushright}
+    \begin{minipage}{0.46\textwidth}
+      \centering
+      \rule{0.90\linewidth}{0.5pt}\\[4pt]
+      \textbf{\SupervisorName}\\
+      Project Supervisor Signature \& Seal\\
+      \InstituteName, \UniversityName
+    \end{minipage}
+  \end{flushright}
+\end{tcolorbox}

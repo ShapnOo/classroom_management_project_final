@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant C as Next.js Client
+    participant A as Express Auth Controller
+    participant DB as PostgreSQL
+    participant G as JWT / RBAC / Ownership Guard
+    C->>A: POST /api/auth/login {email, password}
+    A->>DB: SELECT user by LOWER(email)
+    DB-->>A: User row + bcrypt hash
+    A->>A: bcrypt.compare() + legacy upgrade
+    A->>DB: Verify student approval status
+    DB-->>A: Verified role metadata
+    A-->>C: 200 OK {JWT Bearer Token (7d), user}
+    C->>G: Protected API Request (Bearer JWT)
+    G->>G: Verify JWT, RBAC & classroom ownership
+    G-->>C: 200 OK or 403 Forbidden

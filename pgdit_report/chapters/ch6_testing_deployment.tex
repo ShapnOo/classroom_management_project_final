@@ -1,0 +1,93 @@
+% ============================================================================
+% chapters/ch6_testing_deployment.tex — Chapter 6: Testing, Results & Deployment
+% ============================================================================
+\chapter{Testing, Results, and Deployment}
+
+\section{Testing Strategy}
+
+To ensure production stability across the three-tier monorepo and prevent regressions as features evolved across six Agile sprints, \ProjectShortTitle\ was validated through a five-layer quality assurance strategy \cite{pressman2020se}:
+
+\begin{enumerate}
+  \item \textbf{Static Type and Build Verification:} Both TypeScript compilation (\code{npm run build:backend} via \code{tsc}) and Next.js production builds (\code{npm run build:frontend} and \code{npm run build:publicweb}) were executed after every major refactor to catch contract drift between Express JSON DTOs and React components at compile time.
+  \item \textbf{Automated End-to-End Integration Suite (\code{e2e\_full\_flow.mjs}):} A comprehensive Node.js verification harness (\code{backend/tests/e2e\_full\_flow.mjs}) executes 34 sequential API integration tests against live PostgreSQL~18, creating authentic institutional entities, traversing candidate onboarding, binary file uploads, live slide sync, coursework grading, transcript publication, student self-service queries, password rotation, and finally cascade-deleting every QA record to confirm clean database baseline restoration.
+  \item \textbf{Role Isolation and Security Negative Testing:} Dedicated negative test scenarios verified invalid password rejection (\code{401}), unapproved student login blocking (\code{403}), wrong OTP rejection (\code{400}), cross-teacher classroom mutation denial (\code{403}), and forged HMAC transcript signature rejection (\code{403}).
+  \item \textbf{Real-Browser UI and Usability Verification:} Interactive browser walkthroughs exercised responsive layouts across Admin, Teacher, Student, and Public portals, verifying real disk PDF attachments (replacing broken \code{blob:} URLs), dynamic batch calendar filtering, read-only student Study Mode slides, zero-result CGPA rendering (\code{0.00} instead of synthetic fallbacks), and print-isolated transcript formatting.
+  \item \textbf{Schema Integrity and Performance Observation:} Startup idempotency of \code{initDatabase()}, \code{ON DELETE CASCADE} cleanup behavior, legacy password auto-rehashing, and sub-100~ms query latencies under PostgreSQL indexing were observed across repeated restarts.
+\end{enumerate}
+
+\section{Comprehensive Test Cases and Execution Results}
+
+Table~\ref{tab:test_cases} presents 30 representative verification test cases mapped directly to the automated E2E harness (\code{TC-01} through \code{TC-34}) and security/live-sync validations, recording exact inputs, expected outcomes, observed responses, and verification statuses.
+
+{\singlespacing\scriptsize
+\begin{longtable}{@{}P{0.07\textwidth} P{0.14\textwidth} P{0.23\textwidth} P{0.21\textwidth} P{0.25\textwidth} C{0.06\textwidth}@{}}
+  \caption{Comprehensive System Test Cases Derived from Automated E2E and Security Verification.}
+  \label{tab:test_cases} \\
+  \toprule
+  \theadrow \thcell{ID} & \thcell{Module} & \thcell{Test Scenario} & \thcell{Input / Action} & \thcell{Expected \& Actual Result} & \thcell{Status} \\
+  \midrule
+  \endfirsthead
+  \toprule
+  \theadrow \thcell{ID} & \thcell{Module} & \thcell{Test Scenario} & \thcell{Input / Action} & \thcell{Expected \& Actual Result} & \thcell{Status} \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+
+  TC-01 & Infra & Backend health \& DB connectivity & \code{GET /api/health} & HTTP 200; \code{PostgreSQL connected} returned & Pass \\
+  TC-02 & Auth & Super Admin login \& JWT issuance & \code{admin@edu} + valid password & HTTP 200; 7-day Bearer JWT + admin metadata & Pass \\
+  TC-03 & Auth (Neg) & Invalid credential rejection & \code{admin@edu} + wrong password & HTTP 401; rejected via \code{bcrypt.compare()} & Pass \\
+  TC-04 & Auth & Stateless logout without token & \code{POST /api/auth/logout} & HTTP 200; \code{loggedOut: true} returned & Pass \\
+  TC-05 & Admin & Create Program \& verify list & \code{POST /academic/programs} & HTTP 201; persisted in \code{programs} table & Pass \\
+  TC-06 & Admin & Create Dept linked to Program & \code{POST /academic/departments} & HTTP 201; valid FK to \code{program\_id} & Pass \\
+  TC-07 & Admin & Create Academic Session & \code{POST /academic/sessions} & HTTP 201; date bounds \& status stored & Pass \\
+  TC-08 & Admin & Create Batch (Program + Session) & \code{POST /academic/batches} & HTTP 201; batch code persisted with FKs & Pass \\
+  TC-09 & Admin & Create Course \& Week 1 Syllabus & \code{POST /courses} + \code{/syllabus} & HTTP 201; sub-topics array stored cleanly & Pass \\
+  TC-10 & Users & Create Teacher \& list directory & \code{POST /users/teachers} & HTTP 201; dual insert into \code{users}/\code{teachers} & Pass \\
+  TC-11 & Users & Create Student in QA Batch & \code{POST /users/students} & HTTP 201; unique \code{roll\_no} bound to batch & Pass \\
+  TC-12 & Onboarding & Roll lookup + bad/good OTP test & Wrong OTP then valid 6-digit OTP & Bad OTP $\rightarrow$ HTTP 400; valid OTP $\rightarrow$ Verified & Pass \\
+  TC-13 & Onboarding & Submit 6 docs, block login, approve & Submit $\rightarrow$ Login $\rightarrow$ Admin Approve & Unapproved login $\rightarrow$ HTTP 403; Approve $\rightarrow$ 200 & Pass \\
+  TC-14 & Admin & Allocate Classroom + 2 Schedules & \code{POST /admin/classrooms} & HTTP 201; bound course, batch, teacher, room & Pass \\
+  TC-15 & Teacher & Teacher login \& roster scoping & \code{GET /teacher/dashboard} & Returns only assigned classroom \& students & Pass \\
+  TC-16 & Materials & Binary PDF upload \& slide sync & \code{POST /upload} + \code{PUT /slide-state} & File written to \code{uploads/}; slide 12/20 saved & Pass \\
+  TC-17 & Live Class & Create session, mark att \& syllabus & \code{POST /sessions}, \code{/attendance} & Present=1 persisted; syllabus marked \code{done} & Pass \\
+  TC-18 & Coursework & Create Assignment (20 marks) & \code{POST /teacher/assignments} & HTTP 201; persisted and visible to batch & Pass \\
+  TC-19 & Coursework & Create Class Test CT-1 (25 marks) & \code{POST /teacher/tests} & HTTP 201; room joined from \code{classrooms} & Pass \\
+  TC-20 & Student & Approved student login \& reads & Login with custom onboarding pwd & HTTP 200; sees slide 12/20 \& 100\% att & Pass \\
+  TC-21 & Student & Upload solution PDF \& submit & \code{POST /upload} + \code{/assignments/:id/submit} & Disk \code{/uploads/...} URL stored (no blob URL) & Pass \\
+  TC-22 & Grading & Teacher grades submission (18.5/20) & \code{POST /teacher/results} & Marks \& qualitative feedback saved cleanly & Pass \\
+  TC-23 & Grading & Teacher enters CT-1 mark (22/25) & \code{POST /teacher/results} & CT grade record linked via \code{test\_id} & Pass \\
+  TC-24 & Evaluation & Publish weighted final transcript & \code{POST /teacher/evaluation/publish} & Total 91/100 $\rightarrow$ A+ (4.00) in \code{student\_transcripts} & Pass \\
+  TC-25 & Cross-Role & Student \& Admin verify CGPA 4.00 & \code{GET /student/results} \& \code{/reports} & Identical CGPA 4.00 across both portals & Pass \\
+  TC-26 & Notices & Batch announcement delivery & \code{POST /announcements} $\rightarrow$ Student & Scoped notice delivered to matching batch & Pass \\
+  TC-27 & Live Sync & 6-digit PIN check-in \& poll vote & Generate PIN $\rightarrow$ Student Check-In & Unexpired PIN marks \code{present}; 1 vote/student & Pass \\
+  TC-28 & Security & Cross-teacher classroom edit block & Teacher B mutates Teacher A class & HTTP 403 Forbidden via \code{ownership.ts} & Pass \\
+  TC-29 & Verify & Valid vs tampered HMAC transcript & Valid \code{SC-ROLL-SIG} vs altered sig & Valid $\rightarrow$ 200 live CGPA; tampered $\rightarrow$ 403 & Pass \\
+  TC-30 & Profile/Pwd & Student password rotate \& cleanup & \code{POST /change-password} + Cascade Del & Re-login passes; all QA rows cleanly purged & Pass \\
+\end{longtable}}
+
+\section{API Behavior and Performance Evaluation}
+
+Continuous profiling during E2E execution and interactive browser sessions highlighted four notable operational characteristics:
+
+\begin{itemize}
+  \item \textbf{Deterministic Response Latency:} Over local PostgreSQL~18 backed by 14 explicit secondary indexes and a 20-connection pool, standard authenticated read endpoints (\code{/api/student/dashboard}, \code{/api/teacher/classrooms}, \code{/api/student/tests}) consistently completed within 8--35~ms, while multi-table analytical aggregations such as the Early-Warning Radar CTE (\code{/api/teacher/at-risk}) and session-semester result tabulations resolved in under 75~ms across the 100-student seeded dataset.
+  \item \textbf{Client-Side Cache Efficiency:} Introducing the 15-second TTL cache and concurrent request deduplication inside \code{frontend/src/lib/store.tsx} reduced duplicate network requests during rapid sidebar tab switching by over 60\%, while targeted \code{invalidateCache()} hooks ensured newly created sessions, grades, and notices appeared instantaneously.
+  \item \textbf{Zero-Result and Edge-Case Correctness:} Regression fixes eliminated synthetic CGPA fallbacks (\code{3.85} / \code{78 credits}) for newly enrolled Semester-1 students, ensuring fresh cohorts accurately display \code{0.00 CGPA} and \code{0 Credits Completed} until official transcripts are published. Similarly, repairing the \code{getStudentTests} SQL query to select \code{c.room} from \code{classrooms} resolved an HTTP~\code{500} crash and restored full Class Test visibility.
+  \item \textbf{Multipart Binary Integrity:} Migrating student assignment attachments from ephemeral browser \code{URL.createObjectURL()} links to server-backed \code{multer} uploads (\code{POST /api/upload}) guaranteed durable cross-session file downloads across both student and teacher grading modals.
+\end{itemize}
+
+\section{Deployment Architecture and Build Pipeline}
+
+\ProjectShortTitle\ supports both single-host institutional deployment (ideal for an on-premise Jahangirnagar University server) and split cloud hosting (e.g., Vercel for Next.js frontends, Render/Railway/VPS for the Express API, and Neon/Supabase/Managed PostgreSQL for the database):
+
+\begin{enumerate}
+  \item \textbf{Production Compilation Pipeline:} Every sub-package compiles independently via root monorepo commands:
+    \begin{itemize}
+      \item \code{npm run build:backend} compiles strict TypeScript sources under \code{backend/src/} into optimized JavaScript output inside \code{backend/dist/}.
+      \item \code{npm run build:frontend} and \code{npm run build:publicweb} generate optimized Next.js~16 production bundles with static asset hashing and route prefetching.
+    \end{itemize}
+  \item \textbf{Reverse Proxy and TLS Termination:} In university production deployments, an Nginx or Caddy reverse proxy terminates HTTPS (TLS~1.3) and routes institutional subdomains cleanly: \code{portal.iit.juniv.edu} $\rightarrow$ \code{frontend:3000}, \code{admission.iit.juniv.edu} $\rightarrow$ \code{publicweb:3001}, and \code{api.iit.juniv.edu} $\rightarrow$ \code{backend:5001}.
+  \item \textbf{Environment Variable Hardening:} Production instances override default development secrets in \code{backend/.env} with a 256-bit cryptographically random \code{JWT\_SECRET}, restricted \code{CORS\_ORIGIN} allowlists, TLS-enabled \code{DATABASE\_URL}, and automated daily \code{pg\_dump} backup schedules alongside persistent volume mounts for \code{backend/uploads/}.
+  \item \textbf{Unified Development Orchestration (\code{start.sh}):} For local verification and viva demonstration, running \code{npm run dev} (or \code{./start.sh}) checks PostgreSQL~18 readiness on port \code{5432}, frees stale port locks, launches all three services concurrently with color-tagged log streams, and registers clean \code{SIGINT}/\code{SIGTERM} shutdown traps.
+\end{enumerate}

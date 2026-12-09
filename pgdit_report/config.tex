@@ -1,0 +1,242 @@
+% ============================================================================
+% config.tex — Scholaris PGDIT Project Report Configuration & Styling
+% Institute of Information Technology (IIT), Jahangirnagar University
+% ============================================================================
+
+% ----------------------------------------------------------------------------
+% 1. STUDENT & PROJECT METADATA (Edit placeholders below before final print)
+% ----------------------------------------------------------------------------
+\newcommand{\ProjectTitle}{Scholaris: A Full-Stack Academic \& Classroom Management System}
+\newcommand{\ProjectShortTitle}{Scholaris}
+\newcommand{\StudentName}{Tahmid Afsar Shapno}
+\newcommand{\StudentRoll}{[ENTER\_ROLL\_NUMBER]}
+\newcommand{\StudentReg}{[ENTER\_REG\_NUMBER]}
+\newcommand{\StudentBatch}{[ENTER\_BATCH\_AND\_SESSION]}
+\newcommand{\SupervisorName}{[ENTER\_SUPERVISOR\_NAME\_AND\_DESIGNATION]}
+\newcommand{\CoordinatorName}{[ENTER\_PGDIT\_COORDINATOR\_NAME]}
+\newcommand{\SubmissionDate}{December 2026}
+\newcommand{\DegreeName}{Postgraduate Diploma in Information Technology (PGDIT)}
+\newcommand{\InstituteName}{Institute of Information Technology (IIT)}
+\newcommand{\UniversityName}{Jahangirnagar University}
+\newcommand{\UniversityAddress}{Savar, Dhaka-1342, Bangladesh}
+
+% ----------------------------------------------------------------------------
+% 2. ENGINE-SAFE ENCODING & ACADEMIC TYPOGRAPHY (pdfLaTeX + Tectonic/XeLaTeX)
+% ----------------------------------------------------------------------------
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{textcomp}
+\fi
+\usepackage{mathptmx}           % Times-style serif academic typography
+\usepackage[scaled=0.90]{helvet}% Clean sans-serif for diagrams & labels
+\usepackage{courier}            % Crisp monospace for endpoints & code
+\usepackage{microtype}          % Subtle typographic refinement
+
+% ----------------------------------------------------------------------------
+% 3. PAGE GEOMETRY (SPIRAL-BINDING READY: Left 1.5in, Others 1.0in)
+% ----------------------------------------------------------------------------
+\usepackage[
+  a4paper,
+  left=1.5in,
+  right=1.0in,
+  top=1.0in,
+  bottom=1.0in,
+  headheight=15pt,
+  headsep=20pt,
+  footskip=28pt
+]{geometry}
+
+\usepackage{setspace}
+\onehalfspacing                 % 1.5 line spacing throughout body prose
+
+\setlength{\parskip}{6pt}
+\setlength{\parindent}{0pt}
+\raggedbottom
+
+% ----------------------------------------------------------------------------
+% 4. COLOR PALETTE (BRIGHT, MINIMAL ACADEMIC THEME FOR SPIRAL PRINT)
+% ----------------------------------------------------------------------------
+\usepackage[table,dvipsnames]{xcolor}
+\definecolor{juNavy}{HTML}{1B365D}
+\definecolor{juBlue}{HTML}{1E56A0}
+\definecolor{juTeal}{HTML}{0F766E}
+\definecolor{juSlate}{HTML}{475569}
+\definecolor{tableHeaderBg}{HTML}{EEF2F7}
+\definecolor{tableSubtleRow}{HTML}{FAFBFD}
+\definecolor{ruleGray}{HTML}{CBD5E1}
+\definecolor{codeBg}{HTML}{F8F9FB}
+\definecolor{codeBorder}{HTML}{D6DEE8}
+\definecolor{codeKeyword}{HTML}{1D4ED8}
+\definecolor{codeString}{HTML}{047857}
+\definecolor{codeComment}{HTML}{64748B}
+\definecolor{placeholderBg}{HTML}{F8FAFC}
+
+% ----------------------------------------------------------------------------
+% 5. CORE PACKAGES (TABLES, GRAPHICS, CODE, LINKS, BIBLIOGRAPHY, HEADINGS)
+% ----------------------------------------------------------------------------
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{makecell}
+\usepackage{enumitem}
+\usepackage{amsmath, amssymb}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{tocloft}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{listings}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins,breakable}
+\usepackage{cite}
+\usepackage{url}
+\usepackage[hidelinks,colorlinks=true,linkcolor=juNavy,citecolor=juBlue,urlcolor=juBlue]{hyperref}
+
+% Crisp ragged-right flexible table column types
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+
+% Tighter list spacing matching 1.5 body prose
+\setlist[itemize]{topsep=4pt, itemsep=3pt, parsep=0pt, leftmargin=1.6em}
+\setlist[enumerate]{topsep=4pt, itemsep=3pt, parsep=0pt, leftmargin=1.8em}
+
+% ----------------------------------------------------------------------------
+% 6. CAPTIONS & TABLE STYLING
+% ----------------------------------------------------------------------------
+\captionsetup{
+  font={small,singlespacing},
+  labelfont={bf,color=juNavy},
+  textfont={color=black},
+  skip=8pt
+}
+\renewcommand{\arraystretch}{1.22}
+
+% Helper macro for shaded table header rows
+\newcommand{\theadrow}{\rowcolor{tableHeaderBg}}
+\newcommand{\thcell}[1]{\textbf{\color{juNavy}#1}}
+
+% ----------------------------------------------------------------------------
+% 7. CHAPTER & SECTION HEADING STYLING
+% ----------------------------------------------------------------------------
+\titleformat{\chapter}[display]
+  {\normalfont\bfseries\color{juNavy}}
+  {\large\MakeUppercase{\chaptertitlename}\ \thechapter}
+  {4pt}
+  {\LARGE\bfseries}
+  [\vspace{3pt}{\color{juNavy}\titlerule[0.8pt]}]
+
+\titlespacing*{\chapter}{0pt}{-16pt}{18pt}
+
+\titleformat{\section}
+  {\normalfont\Large\bfseries\color{juNavy}}
+  {\thesection}{0.8em}{}
+\titlespacing*{\section}{0pt}{14pt}{6pt}
+
+\titleformat{\subsection}
+  {\normalfont\large\bfseries\color{juBlue}}
+  {\thesubsection}{0.7em}{}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+
+\titleformat{\subsubsection}
+  {\normalfont\normalsize\bfseries\color{juSlate}}
+  {\thesubsubsection}{0.6em}{}
+\titlespacing*{\subsubsection}{0pt}{8pt}{3pt}
+
+% ----------------------------------------------------------------------------
+% 8. RUNNING HEADERS & FOOTERS (FANCYHDR)
+% ----------------------------------------------------------------------------
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\itshape\color{juSlate}\nouppercase{\leftmark}}
+\fancyhead[R]{\small\color{juSlate}\ProjectShortTitle\ -- PGDIT Project Report}
+\fancyfoot[C]{\small\color{juSlate}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{ruleGray}\leaders\hrule height \headrulewidth\hfill}}
+\renewcommand{\footrulewidth}{0pt}
+
+\fancypagestyle{plain}{
+  \fancyhf{}
+  \fancyfoot[C]{\small\color{juSlate}\thepage}
+  \renewcommand{\headrulewidth}{0pt}
+}
+
+% ----------------------------------------------------------------------------
+% 9. CODE LISTINGS CONFIGURATION (CLEAN BRIGHT ACADEMIC THEME)
+% ----------------------------------------------------------------------------
+\lstdefinelanguage{TypeScript}{
+  keywords={async, await, break, case, catch, class, const, continue, default, do, else, enum, export, extends, false, finally, for, from, function, if, implements, import, in, instanceof, interface, let, new, null, of, private, protected, public, readonly, return, static, switch, this, throw, true, try, type, typeof, undefined, var, void, while},
+  morecomment=[l]{//},
+  morecomment=[s]{/*}{*/},
+  morestring=[b]",
+  morestring=[b]',
+  morestring=[b]`,
+  sensitive=true
+}
+
+\lstset{
+  backgroundcolor=\color{codeBg},
+  basicstyle=\ttfamily\footnotesize\singlespacing,
+  keywordstyle=\bfseries\color{codeKeyword},
+  stringstyle=\color{codeString},
+  commentstyle=\itshape\color{codeComment},
+  numbers=left,
+  numberstyle=\tiny\color{juSlate},
+  numbersep=8pt,
+  frame=single,
+  rulecolor=\color{codeBorder},
+  frameround=tttt,
+  framesep=5pt,
+  xleftmargin=14pt,
+  xrightmargin=4pt,
+  breaklines=true,
+  breakatwhitespace=true,
+  tabsize=2,
+  showstringspaces=false,
+  captionpos=b,
+  aboveskip=10pt,
+  belowskip=10pt
+}
+
+% ----------------------------------------------------------------------------
+% 10. UI SCREENSHOT HELPER (AUTO-RENDERS REAL IMAGE OR CLEAN FRAMED PLACEHOLDER)
+% ----------------------------------------------------------------------------
+\newcommand{\uiScreenFigure}[4]{%
+  % #1 = filename inside images/ (e.g., ui_login.png)
+  % #2 = screen title / route
+  % #3 = short description shown in placeholder if image not yet supplied
+  % #4 = label suffix (fig:#4)
+  \begin{figure}[H]
+    \centering
+    \IfFileExists{images/#1}{%
+      \fcolorbox{ruleGray}{white}{\includegraphics[width=0.92\textwidth]{images/#1}}%
+    }{%
+      \begin{tcolorbox}[
+        colback=placeholderBg,
+        colframe=juNavy!45,
+        boxrule=0.7pt,
+        arc=3pt,
+        width=0.92\textwidth,
+        left=14pt,right=14pt,top=22pt,bottom=22pt
+      ]
+        \centering
+        {\small\bfseries\color{juNavy}[ SCREENSHOT PLACEHOLDER --- \texttt{pgdit\_report/images/#1} ]}\\[8pt]
+        {\normalsize\bfseries\color{black}#2}\\[6pt]
+        {\small\color{juSlate}\singlespacing #3}\\[10pt]
+        {\footnotesize\itshape\color{juSlate}Recommended capture: 1440$\times$900 px PNG (16:10 desktop viewport). Drop file into \texttt{images/#1} and recompile.}
+      \end{tcolorbox}%
+    }
+    \caption{#2.}
+    \label{fig:#4}
+  \end{figure}
+}
+
+% Inline code pill helper
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newcommand{\endpoint}[2]{\textbf{\texttt{\footnotesize #1}} \texttt{\footnotesize #2}}

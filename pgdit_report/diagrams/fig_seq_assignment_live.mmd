@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant T as Teacher Cockpit
+    participant API as Express Live & Grading API
+    participant DB as PostgreSQL & Disk
+    participant S as Student / Verifier
+    T->>API: POST /api/teacher/classrooms/:id/checkin-pin
+    API->>DB: Create class_session & 6-digit PIN
+    S->>API: POST /api/student/classrooms/:id/checkin {pinCode}
+    API->>DB: UPSERT attendance_records (present)
+    S->>API: Upload PDF + submit assignment
+    API->>DB: Store file & assignment_submissions
+    T->>API: Grade submission & publish final evaluation
+    API->>DB: Save grade_records & student_transcripts
+    S->>API: GET /api/public/verify-transcript/SC-ROLL-HMAC
+    API-->>S: Verified official CGPA & transcript breakdown

@@ -1,0 +1,225 @@
+% ============================================================================
+% chapters/ch3_system_analysis.tex — Chapter 3: System Analysis & Requirements
+% ============================================================================
+\chapter{System Analysis and Requirements Specification}
+
+\section{Stakeholder and User Role Analysis}
+
+Effective academic governance requires strict separation of authority so that institutional administrators manage structural rules, course instructors control live pedagogy and evaluation strictly within their assigned classrooms, students engage safely in self-service learning, and external visitors verify credentials or complete onboarding without breaching internal records \cite{sandhu1996rbac}. \ProjectShortTitle\ models four distinct stakeholder personas backed by server-side Role-Based Access Control (RBAC) and classroom-level ownership policies:
+
+\begin{enumerate}
+  \item \textbf{System Administrator (Super Admin / Registrar Office):} Holds institution-wide governance privileges over academic hierarchy setup (programs, departments, academic sessions, batches, 8-semester courses, and syllabus outlines), user lifecycle management (admins, faculty, and student directories), onboarding approval or rejection of newly admitted candidates, classroom-to-teacher allocation, master routine scheduling, class reschedule oversight, batch semester promotion execution, institutional branding settings, and global analytics.
+  \item \textbf{Teacher / Faculty Member:} Authenticated instructors access a dedicated teaching workspace scoped strictly to their assigned classrooms via \code{ownership.ts}. Teachers launch live presentation sessions with persistent slide-resume memory and canvas annotations, issue time-bound 6-digit self-attendance PINs, conduct real-time concept polls, manage syllabus topic progression, author assignments and class tests, grade student submissions, configure per-classroom evaluation weighting policies, publish official semester transcripts, request conflict-free class reschedules or peer slot swaps, monitor the 75\% attendance Early-Warning Radar, and maintain personal profile and notification settings.
+  \item \textbf{Student (Verified Enrolled Learner):} Students who have completed onboarding and received registrar verification access their personalized academic workspace scoped exclusively to their batch and individual identity. Capabilities include viewing live classroom timelines and syllabus coverage, reading course materials in distraction-free Study Mode, checking into lectures via 6-digit PINs, voting in active classroom polls, uploading assignment PDFs directly to server storage, tracking attendance percentages, inspecting Recharts GPA progression and printable QR transcripts, viewing their 8-semester curriculum roadmap, browsing scoped notices, accessing their Digital Student ID Card and six statutory onboarding documents, and rotating account passwords.
+  \item \textbf{Public Visitor / Newly Admitted Candidate / External Verifier:} Unauthenticated users interact with the public-facing portal (\code{publicweb/}, port \code{3001}) and public verification routes (\code{/verify/transcript/[code]}). Newly admitted candidates complete the five-step OTP-verified e-onboarding flow, whereas prospective employers or external universities validate printed transcripts by scanning QR codes or submitting cryptographic HMAC verification IDs.
+\end{enumerate}
+
+Table~\ref{tab:role_matrix} summarizes the exact permission boundary enforced across these four roles.
+
+\begin{table}[H]
+  \centering
+  \caption{Role-Based Access Control (RBAC) and Ownership Permission Matrix.}
+  \label{tab:role_matrix}
+  {\singlespacing\footnotesize
+  \begin{tabularx}{\textwidth}{@{}P{0.34\textwidth} C{0.14\textwidth} C{0.18\textwidth} C{0.16\textwidth} C{0.14\textwidth}@{}}
+    \toprule
+    \theadrow \thcell{System Capability / Resource} & \thcell{Admin} & \thcell{Teacher} & \thcell{Student} & \thcell{Public} \\
+    \midrule
+    Programs, Depts, Sessions, Batches CRUD & Full & Read & Read (Own) & Summary Only \\
+    \rowcolor{tableSubtleRow}
+    Student Onboarding Submission (5-Step) & -- & -- & -- & Submit \\
+    Approve / Reject Pending Candidates & Full & No & No & No \\
+    \rowcolor{tableSubtleRow}
+    Classroom Allocation \& Master Routine & Full & Read (Own) & Read (Batch) & No \\
+    Slide Presenter, Ink \& Resume State & Full & Own Classrooms & Study Mode & No \\
+    \rowcolor{tableSubtleRow}
+    Live 6-Digit PIN \& Concept Polls & Full & Launch (Own) & Check-In / Vote & No \\
+    Assignments, CTs \& Grade Publishing & Full & Own Classrooms & Submit / View Own & No \\
+    \rowcolor{tableSubtleRow}
+    75\% Early-Warning Attendance Radar & All Batches & Own Classrooms & Own Status & No \\
+    Conflict-Free Class Reschedule / Swap & Approve All & Request / Swap & View Approved & No \\
+    \rowcolor{tableSubtleRow}
+    Batch Semester Promotion Execution & Full & No & No & No \\
+    Transcript Verification (HMAC / QR) & Full & Own Students & Own Transcript & Verify Code \\
+    \bottomrule
+  \end{tabularx}}
+\end{table}
+
+\section{Functional Requirements Specification}
+
+All functional requirements implemented in \ProjectShortTitle\ were derived directly from university classroom governance practices and decomposed into seven modular requirement catalogs (\code{FR-01} through \code{FR-36}), presented in Tables~\ref{tab:fr_part1} and~\ref{tab:fr_part2}.
+
+\begin{longtable}{@{}P{0.10\textwidth} P{0.20\textwidth} P{0.66\textwidth}@{}}
+  \caption{Functional Requirements Specification --- Part I (Authentication, Onboarding, Academic Setup, and Live Classroom).}
+  \label{tab:fr_part1} \\
+  \toprule
+  \theadrow \thcell{Req. ID} & \thcell{Module} & \thcell{Requirement Description} \\
+  \midrule
+  \endfirsthead
+  \toprule
+  \theadrow \thcell{Req. ID} & \thcell{Module} & \thcell{Requirement Description} \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+
+  FR-01 & Auth \& RBAC & The system shall authenticate Admin, Teacher, and Student credentials using salted \code{bcryptjs} hash verification and issue 7-day stateless JWT Bearer tokens. \\
+  FR-02 & Auth \& RBAC & The system shall transparently upgrade legacy plaintext password rows into salted \code{bcryptjs} hashes during login or database startup initialization. \\
+  FR-03 & Auth \& RBAC & The system shall deny portal login (HTTP \code{403}) to students whose \code{verification\_status} is \code{Pending Approval} or \code{Rejected}. \\
+  FR-04 & Auth \& RBAC & Authenticated users shall be able to rotate their passwords via \code{POST /api/auth/change-password} after validating their current credential. \\
+  FR-05 & Auth \& RBAC & The backend shall enforce classroom-level teacher ownership (\code{ownership.ts}) preventing cross-teacher mutation of sessions, attendance, materials, assignments, tests, or grades. \\
+  \midrule
+  FR-06 & E-Onboarding & Prospective students on the public portal shall locate pre-registered admission records by university Roll Number without authentication. \\
+  FR-07 & E-Onboarding & The system shall generate a time-limited 6-digit OTP persisted in \code{student\_otps} and require verification before unlocking statutory registration forms. \\
+  FR-08 & E-Onboarding & Verified candidates shall submit statutory bio-data (parents' names, blood group, DOB, address, emergency contact, NID/birth certificate) and upload 6 statutory documents via multipart disk upload. \\
+  FR-09 & E-Onboarding & Candidates shall set a custom portal password during onboarding, transitioning their account to \code{Pending Approval} until an Administrator approves or rejects the dossier. \\
+  \midrule
+  FR-10 & Academic Setup & Administrators shall create, update, list, and delete Programs, Departments, Academic Sessions, Batches, 8-Semester Courses, and Syllabus Topics. \\
+  FR-11 & Academic Setup & Administrators shall allocate Classrooms binding a Course, Batch, Teacher, Room, Semester, and session date bounds, plus recurring weekly schedules. \\
+  FR-12 & Academic Setup & Administrators shall execute cohort-wide Batch Semester Promotions recording promoted, held, improvement, gap, and drop counts inside \code{batch\_promotion\_logs}. \\
+  FR-13 & Academic Setup & Administrators shall manage university identity settings (institution name and custom crest logo) stored in \code{app\_settings}. \\
+  \midrule
+  FR-14 & Live Classroom & Instructors shall upload PPTX and PDF lecture materials to server storage (\code{backend/uploads/}) and present them in-app using client-side \code{pdfjs-dist} and \code{jszip} renderers. \\
+  FR-15 & Live Classroom & The system shall persist exact slide resume positions (\code{material\_slide\_states}) and freehand whiteboard ink drawings (\code{slide\_annotations}) in PostgreSQL. \\
+  FR-16 & Live Classroom & Instructors shall generate a time-bound 6-digit self-attendance PIN (\code{live\_attendance\_codes}) tied to today's \code{class\_session}, automatically expiring prior active PINs. \\
+  FR-17 & Live Classroom & Students enrolled in the matching classroom batch shall submit the active 6-digit PIN to mark themselves \code{present} in \code{attendance\_records}. \\
+  FR-18 & Live Classroom & Instructors shall launch and close live multiple-choice concept polls (\code{live\_polls}) while students cast one unique vote per poll (\code{live\_poll\_votes}) with live teacher tallies. \\
+  FR-19 & Live Classroom & Completing a live lecture session shall persist a structured Lecture Digest (\code{slide\_summary} JSONB) linking covered syllabus topics and slide ranges. \\
+\end{longtable}
+
+\begin{longtable}{@{}P{0.10\textwidth} P{0.20\textwidth} P{0.66\textwidth}@{}}
+  \caption{Functional Requirements Specification --- Part II (Coursework, Analytics, Rescheduling, Student Self-Service, and Verification).}
+  \label{tab:fr_part2} \\
+  \toprule
+  \theadrow \thcell{Req. ID} & \thcell{Module} & \thcell{Requirement Description} \\
+  \midrule
+  \endfirsthead
+  \toprule
+  \theadrow \thcell{Req. ID} & \thcell{Module} & \thcell{Requirement Description} \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+
+  FR-20 & Coursework & Instructors shall create, edit, and delete Assignments and Class Tests (CTs) with due dates, durations, descriptions, and maximum mark limits. \\
+  FR-21 & Coursework & Students shall upload solution PDFs to \code{/api/upload} and submit links or remarks into \code{assignment\_submissions} with a unique \code{(student\_id, assignment\_id)} constraint. \\
+  FR-22 & Coursework & Instructors shall inspect student submissions, award marks with textual feedback, and record Class Test marks into \code{grade\_records}. \\
+  FR-23 & Coursework & Each classroom shall store a customizable evaluation weighting policy (\code{evaluation\_policy} JSONB across CT, Assignment, Project, Attendance, Midterm, and Final components). \\
+  FR-24 & Coursework & Instructors shall publish final semester evaluations into \code{student\_transcripts}, automatically computing total scores, letter grades, and 4.00-scale grade points. \\
+  \midrule
+  FR-25 & Risk \& Routine & The system shall compute an automated Early-Warning Radar flagging students below 75\% attendance (critical below 60\%) or below 45\% coursework average via SQL CTE aggregation. \\
+  FR-26 & Risk \& Routine & Instructors shall query conflict-free time and room recommendations (\code{/reschedules/availability}) cross-checking teacher, batch, and physical room collisions before proposing reschedules or swaps. \\
+  FR-27 & Risk \& Routine & Approved reschedules shall automatically appear in teacher and student academic calendars alongside recurring weekly schedules. \\
+  \midrule
+  FR-28 & Student Portal & Students shall inspect per-classroom Class Timelines showing session dates, covered topics, syllabus progress, slide resume state, and individual attendance status. \\
+  FR-29 & Student Portal & Students shall explore a dedicated 8-semester Curriculum Roadmap (\code{/dashboard/student/courses}) distinguishing Completed, Running, and Upcoming courses. \\
+  FR-30 & Student Portal & Students shall view lecture materials in read-only Study Mode (excluding teacher polling and quiz-publishing controls) filtered by course. \\
+  FR-31 & Student Portal & Students shall view real-time CGPA and semester GPA progression charts (Recharts) defaulting strictly to 0.00 when no completed transcripts exist (eliminating synthetic fallback scores). \\
+  FR-32 & Student Portal & Students shall access a Digital Student ID Card, inspect their six uploaded statutory documents, update contact details, and configure notification preferences. \\
+  FR-33 & Student Portal & Students shall browse, filter, and download attachments from Global, Program, Batch, and Course-scoped announcements on a dedicated Notice Board. \\
+  \midrule
+  FR-34 & Verification & The system shall deterministically sign every student's academic transcript using HMAC-SHA256 yielding compact verification codes (\code{SC-<ROLL>-<10\_HEX\_SIG>}). \\
+  FR-35 & Verification & Any external stakeholder scanning the QR code or visiting \code{/verify/transcript/[code]} shall receive real-time cryptographic validation against live PostgreSQL transcript records. \\
+  FR-36 & API Docs & The backend shall serve interactive OpenAPI~3.0 Swagger documentation at \code{/api/docs} and a live database health check at \code{/api/health}. \\
+\end{longtable}
+
+\section{Non-Functional Requirements}
+
+Beyond core business capabilities, institutional software must satisfy strict engineering quality attributes \cite{sommerville2016se}. Table~\ref{tab:nfr} formalizes the non-functional targets realized in \ProjectShortTitle.
+
+\begin{table}[H]
+  \centering
+  \caption{Non-Functional Requirements and Verification Metrics.}
+  \label{tab:nfr}
+  {\singlespacing\small
+  \begin{tabularx}{\textwidth}{@{}P{0.18\textwidth} L P{0.28\textwidth}@{}}
+    \toprule
+    \theadrow \thcell{Quality Attribute} & \thcell{System Specification} & \thcell{Engineering Mechanism} \\
+    \midrule
+    \textbf{Security} & Zero plaintext passwords; stateless JWT authentication; role and classroom ownership isolation; protection against SQL injection and XSS \cite{owasp2021top10}. & \code{bcryptjs} (10 rounds), \code{jsonwebtoken}, \code{ownership.ts}, parameterized \code{pg} queries (\code{\$1..\$N}), React JSX auto-escaping. \\
+    \rowcolor{tableSubtleRow}
+    \textbf{Performance} & Standard REST API reads under 100~ms on local PostgreSQL; minimal redundant client fetches during dashboard navigation. & 11 targeted PostgreSQL B-tree indexes, \code{pg} pool (\code{max: 20}), 15-second client TTL cache and request deduplication. \\
+    \textbf{Data Integrity} & Zero orphan academic records, duplicate attendance rows, duplicate poll votes, or partial seed states. & ACID transactions, \code{ON DELETE CASCADE/SET NULL}, composite \code{UNIQUE} constraints across 30 tables. \\
+    \rowcolor{tableSubtleRow}
+    \textbf{Usability} & Clean role-tailored navigation menus, responsive desktop/tablet layouts, print-isolated transcript views, and real-time alert notifications. & Tailwind CSS~4 design tokens, Framer Motion micro-transitions, dedicated \code{@media print} rules, Topbar alert bell. \\
+    \textbf{Maintainability} & Strict separation of routes, controllers, utilities, and UI modules with end-to-end TypeScript static type checking. & Monorepo layout (\code{frontend/}, \code{publicweb/}, \code{backend/}), strict \code{tsc} compilation, Swagger OpenAPI spec. \\
+    \rowcolor{tableSubtleRow}
+    \textbf{Availability \& Recovery} & Automated schema bootstrap and deterministic baseline verification on server startup without manual SQL scripts. & Idempotent \code{initDatabase()} runner, \code{GET /api/health} probe, unified \code{start.sh} lifecycle manager. \\
+    \bottomrule
+  \end{tabularx}}
+\end{table}
+
+\section{Feasibility Study}
+
+Prior to committing engineering effort, the proposed platform was evaluated across four classical software engineering feasibility dimensions \cite{pressman2020se}:
+
+\begin{itemize}
+  \item \textbf{Technical Feasibility:} Every component of \ProjectShortTitle\ relies on mature, widely audited open-source technologies (Next.js~16, React~19, TypeScript, Express.js~4, and PostgreSQL~18). Client-side slide rendering via \code{pdfjs-dist} and \code{jszip} eliminates heavy server-side LibreOffice conversion pipelines, while PostgreSQL's native \code{JSONB} columns cleanly accommodate semi-structured onboarding documents, evaluation policies, and canvas drawing strokes alongside strictly relational foreign keys. The technology stack is therefore highly feasible on standard university server hardware.
+  \item \textbf{Operational Feasibility:} Because the platform mirrors authentic Bangladeshi university terminology---Sessions, Batches, Class Roll Numbers, 6 Statutory Documents, Class Tests, 75\% Eligibility Thresholds, and Semester Promotions---faculty members and registrar officers require minimal retraining. Separating the unauthenticated Public Onboarding Portal (\code{port 3001}) from the Authenticated Academic Portal (\code{port 3000}) also mirrors existing institutional web boundaries.
+  \item \textbf{Economic Feasibility:} Unlike commercial SaaS LMS solutions that bill USD~5--15 per enrolled student annually, \ProjectShortTitle\ incurs zero software licensing fees. Every runtime dependency operates under permissive MIT, Apache-2.0, or PostgreSQL open-source licenses. Institutional deployment requires only modest cloud or on-premise Linux hosting (single VM with 4~vCPU and 8~GB RAM can comfortably serve an entire academic faculty of several thousand students).
+  \item \textbf{Schedule Feasibility:} Adopting a six-sprint Iterative Agile plan allowed foundational database and administrative modules to reach testable maturity within the early weeks of the semester, leaving sufficient engineering runway for live classroom synchronization, security hardening, automated E2E verification, and comprehensive academic documentation within the PGDIT project timeline.
+\end{itemize}
+
+\section{Technology Stack and Tools Justification}
+
+Every library and runtime version in \ProjectShortTitle\ was audited directly from the workspace \code{package.json} manifests and chosen for concrete architectural advantages rather than trend adoption:
+
+\begin{itemize}
+  \item \textbf{Next.js~16.3.0 and React~19.2.8 (TypeScript~5):} Chosen for both \code{frontend/} and \code{publicweb/} because the Next.js App Router provides nested layout isolation (allowing shared authenticated sidebar/topbar shells under \code{/dashboard/layout.tsx} while keeping \code{/auth/login} and \code{/verify/transcript/[code]} lightweight), fast Turbopack builds, and first-class TypeScript type safety across shared domain interfaces (\code{types.ts}) \cite{nextjs2026docs}.
+  \item \textbf{Tailwind CSS~4 and Lucide React~1.31.0:} Utility-first styling via \code{@tailwindcss/postcss} eliminates CSS specificity collisions across 50+ dashboard views while maintaining consistent spacing, responsive grids, and crisp print styling for transcripts and Digital Student ID Cards.
+  \item \textbf{Recharts~3.10.1, PDF.js~6.4.299, JSZip~3.10.2, and Framer Motion~13.1.0:} Recharts powers interactive semester GPA progression and analytics charts; \code{pdfjs-dist} and \code{jszip} enable zero-backend-dependency in-browser rendering of PDF and PPTX lecture decks with synchronized annotation overlays; Framer Motion delivers smooth 3D and scroll-linked transitions on the public campus landing portal.
+  \item \textbf{Express.js~4.21.2 (Node.js + TypeScript~5.7.2 + tsx):} Express provides a transparent, low-overhead HTTP pipeline ideal for composing ordered middleware chains (CORS, JSON/Multer parsing, JWT verification, RBAC role guards, and classroom ownership checks) across 169 cleanly modularized endpoints \cite{expressjs2025docs}.
+  \item \textbf{PostgreSQL~18 with \code{pg}~8.13.1 (Native Parameterized SQL):} Rather than introducing opaque ORM query generation overhead, direct parameterized SQL via \code{node-postgres} connection pooling (\code{max: 20}) gives deterministic control over complex Common Table Expressions (such as the 75\% Early-Warning Radar), multi-table joins, \code{ON CONFLICT} upserts, and native \code{JSONB} storage \cite{postgresql2025docs}.
+  \item \textbf{Security and Utility Ecosystem:} \code{bcryptjs~3.0.3} ensures adaptive salt-hashed password storage; \code{jsonwebtoken~9.0.3} implements RFC~7519 Bearer tokens; \code{multer~2.4.0} handles binary multipart document and lecture uploads; and \code{swagger-ui-express~5.0.1} exposes live OpenAPI~3.0 documentation \cite{openapi2021spec}.
+\end{itemize}
+
+Table~\ref{tab:tech_stack} consolidates the verified versions and roles of all core packages across the monorepo.
+
+\begin{table}[H]
+  \centering
+  \caption{Verified Technology Stack Summary Across the \ProjectShortTitle\ Monorepo.}
+  \label{tab:tech_stack}
+  {\singlespacing\footnotesize
+  \begin{tabularx}{\textwidth}{@{}P{0.18\textwidth} P{0.24\textwidth} P{0.14\textwidth} L@{}}
+    \toprule
+    \theadrow \thcell{Layer} & \thcell{Technology / Package} & \thcell{Version} & \thcell{Specific Architectural Role} \\
+    \midrule
+    Frontend Portal & Next.js / React & 16.3.0 / 19.2.8 & Role-protected Academic Portal (\code{frontend/}, port 3000) \\
+    \rowcolor{tableSubtleRow}
+    Public Portal & Next.js / Framer Motion & 16.3.0 / 13.1.0 & Interactive 3D campus showcase \& 5-step E-Onboarding (port 3001) \\
+    Styling \& Icons & Tailwind CSS / Lucide & 4.x / 1.31.0 & Utility-first design system, responsive layouts, vector iconography \\
+    \rowcolor{tableSubtleRow}
+    Charts \& Media & Recharts / PDF.js / JSZip & 3.10 / 6.4 / 3.10 & GPA charts, in-browser PDF/PPTX slide rendering \& annotation canvas \\
+    Backend Runtime & Express.js / TypeScript & 4.21.2 / 5.7.2 & Modular REST API server (\code{backend/}, port 5001) via \code{tsx 4.19.2} \\
+    \rowcolor{tableSubtleRow}
+    Database Engine & PostgreSQL / \code{pg} Driver & 18 / 8.13.1 & 30-table ACID relational store with connection pooling (\code{max: 20}) \\
+    Auth \& Crypto & \code{bcryptjs} / \code{jsonwebtoken} & 3.0.3 / 9.0.3 & Salted password hashing, 7-day JWT Bearer auth, Node \code{crypto} HMAC \\
+    \rowcolor{tableSubtleRow}
+    Uploads \& Docs & \code{multer} / \code{swagger-ui-express} & 2.4.0 / 5.0.1 & Disk multipart uploads (\code{/uploads}) and live OpenAPI docs (\code{/api/docs}) \\
+    \bottomrule
+  \end{tabularx}}
+\end{table}
+
+\section{Hardware and Software Requirements}
+
+Table~\ref{tab:hw_sw} defines the minimum development workstation specifications used during construction alongside recommended production deployment sizing for an academic department or institute.
+
+\begin{table}[H]
+  \centering
+  \caption{Development and Recommended Production Hardware/Software Specifications.}
+  \label{tab:hw_sw}
+  {\singlespacing\small
+  \begin{tabularx}{\textwidth}{@{}P{0.20\textwidth} L L@{}}
+    \toprule
+    \theadrow \thcell{Component} & \thcell{Development Environment} & \thcell{Production Deployment Target} \\
+    \midrule
+    \textbf{Processor (CPU)} & Apple Silicon (M1/M2+) or Quad-Core x86\_64 & 4+ vCPU Cloud Compute Instance (Ubuntu 24.04 LTS) \\
+    \rowcolor{tableSubtleRow}
+    \textbf{Memory (RAM)} & 8~GB minimum (16~GB recommended) & 8--16~GB RAM (Node.js workers + PostgreSQL shared buffers) \\
+    \textbf{Storage} & 20~GB available SSD space & 100+~GB NVMe SSD + scheduled automated backups (S3/Object) \\
+    \rowcolor{tableSubtleRow}
+    \textbf{Runtime \& DB} & Node.js 20+ LTS, npm 10+, PostgreSQL 18 & Node.js 20+ LTS (PM2 / Docker), Managed PostgreSQL 16--18 \\
+    \textbf{Client Browser} & Chrome / Edge / Safari / Firefox (ES2022+) & Any modern desktop, tablet, or mobile browser over HTTPS \\
+    \bottomrule
+  \end{tabularx}}
+\end{table}

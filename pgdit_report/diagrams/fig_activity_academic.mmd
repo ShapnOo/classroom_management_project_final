@@ -1,0 +1,14 @@
+flowchart TD
+    Start((Start)) --> A1[Admin: Configure Academic Structure & Approve Candidates]
+    S1[Student: 5-Step OTP Onboarding & 6 Docs] -.-> A1
+    A1 --> A2[Admin: Allocate Classrooms, Routines & Teachers]
+    A2 --> T1[Teacher: Present Slides, Open 6-Digit PIN & Launch Live Polls]
+    T1 --> S2[Student: Self Check-In, Vote & Submit Assignment PDFs]
+    T1 --> T2[Teacher: Monitor 75% Early-Warning Radar & Create CTs]
+    S2 --> T3[Teacher: Grade Submissions & Publish Weighted Evaluation]
+    T2 --> T3
+    T3 --> S3[Student: View CGPA Progression & Print QR Transcript]
+    S3 --> V1[Public Verifier: HMAC-SHA256 Transcript Verification]
+    T3 --> D{Attendance & GPA Eligible?}
+    D -->|Yes| A3[Admin: Execute Batch Promotion & Audit Log]
+    A3 --> End((End))

@@ -1,0 +1,15 @@
+% ============================================================================
+% preliminaries/abstract.tex — Concise 220–240 Word Abstract
+% ============================================================================
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+\markboth{Abstract}{Abstract}
+
+University departments frequently manage admissions verification, classroom scheduling, lecture delivery, attendance tracking, continuous assessment, and official transcript generation across disconnected spreadsheets, generic messaging groups, and unintegrated web tools. Such operational fragmentation obscures syllabus progression, delays identification of at-risk students, weakens cross-role accountability, and complicates transcript authentication. To address these challenges, this project designs and implements \textbf{\ProjectShortTitle}, a full-stack academic and classroom management platform tailored to higher education workflows at Jahangirnagar University.
+
+The system employs a decoupled three-tier monorepo architecture comprising two Next.js~16 (React~19, TypeScript, Tailwind CSS~4) web applications---an authenticated role-segregated Academic Portal and an interactive Public Web and Student E-Onboarding Portal---backed by an Express.js~4 RESTful API server and a normalized 30-table PostgreSQL~18 relational database. Security is enforced via salted \code{bcryptjs} credential hashing, stateless JSON Web Token (JWT) authentication, strict Role-Based Access Control (RBAC), and classroom-level ownership verification across Admin, Teacher, Student, and Public roles.
+
+Core capabilities include five-step OTP-verified student onboarding with six statutory documents, stateful lecture slide continuity with persisted canvas annotations, two-way live classroom synchronization via time-bound 6-digit self-attendance PINs and real-time concept polls, configurable evaluation weighting policies, a 75\% attendance Early-Warning Radar, conflict-free class reschedule recommendations, batch semester promotion logs, and HMAC-SHA256 verifiable academic transcripts. End-to-end automated validation across 34 test scenarios confirmed data integrity, role isolation, and responsive execution, demonstrating a scalable foundation for modern university classroom governance.
+
+\vspace{0.8cm}
+\noindent\textbf{Keywords:} Classroom Management System, Learning Management System, Next.js, Express.js, PostgreSQL, Role-Based Access Control, Academic Analytics, Transcript Verification.

@@ -1,0 +1,414 @@
+% ============================================================================
+% chapters/ch4_data_dictionary.tex — Complete 30-Table PostgreSQL Data Dictionary
+% Extracted verbatim from backend/src/db/schema.sql & backend/src/db/init.ts
+% ============================================================================
+
+\newcommand{\ddtable}[3]{%
+  % #1 = table label suffix, #2 = table SQL name, #3 = brief purpose
+  {\singlespacing\footnotesize
+  \begin{longtable}{@{}P{0.24\textwidth} P{0.20\textwidth} P{0.23\textwidth} P{0.28\textwidth}@{}}
+    \caption{Data Dictionary --- \code{#2} (#3).}
+    \label{tab:dd_#1} \\
+    \toprule
+    \theadrow \thcell{Column Name} & \thcell{Data Type} & \thcell{Constraints / Keys} & \thcell{Description} \\
+    \midrule
+    \endfirsthead
+    \toprule
+    \theadrow \thcell{Column Name} & \thcell{Data Type} & \thcell{Constraints / Keys} & \thcell{Description} \\
+    \midrule
+    \endhead
+    \bottomrule
+    \endfoot
+}
+\newcommand{\endddtable}{\end{longtable}}}
+
+% ----------------------------------------------------------------------------
+% DOMAIN A: ACADEMIC STRUCTURE (Tables 1–6)
+% ----------------------------------------------------------------------------
+\subsubsection*{Domain A: Academic Structure Tables (Tables 1--6)}
+
+\ddtable{programs}{programs}{Top-level university academic degree programs}
+  \code{id} & \code{VARCHAR(64)} & \code{PRIMARY KEY} & Surrogate UUID identifier \\
+  \code{department\_id} & \code{VARCHAR(64)} & Nullable & Optional hosting department reference \\
+  \code{name} & \code{VARCHAR(255)} & \code{NOT NULL} & Full program name (e.g., B.Sc. in CSE, PGDIT) \\
+  \code{code} & \code{VARCHAR(50)} & \code{NOT NULL, UNIQUE} & Institutional program code (e.g., CSE, PGDIT) \\
+  \code{duration} & \code{VARCHAR(50)} & \code{DEFAULT '4 Years'} & Nominal degree completion duration \\
+  \code{created\_at} & \code{TIMESTAMPTZ} & \code{DEFAULT NOW()} & Record creation timestamp \\
+\endddtable
+
+\ddtable{departments}{departments}{Academic departments and institutes linked to programs}
+  \code{id} & \code{VARCHAR(64)} & \code{PRIMARY KEY} & Surrogate UUID identifier \\
+  \code{program\_id} & \code{VARCHAR(64)} & \code{FK -> programs(id) ON DELETE SET NULL} & Parent academic program reference \\
+  \code{name} & \code{VARCHAR(255)} & \code{NOT NULL} & Full department or institute name \\
+  \code{code} & \code{VARCHAR(50)} & \code{NOT NULL, UNIQUE} & Short departmental code (e.g., CSE, IIT) \\
+  \code{created\_at} & \code{TIMESTAMPTZ} & \code{DEFAULT NOW()} & Record creation timestamp \\
+\endddtable
+
+\ddtable{academic_sessions}{academic\_sessions}{University academic terms and calendar bounds}
+  \code{id} & \code{VARCHAR(64)} & \code{PRIMARY KEY} & Surrogate UUID identifier \\
+  \code{name} & \code{VARCHAR(100)} & \code{NOT NULL} & Session label (e.g., Spring 2026, Fall 2025) \\
+  \code{start\_date} & \code{DATE} & \code{NOT NULL} & Official session commencement date \\
+  \code{end\_date} & \code{DATE} & \code{NOT NULL} & Official session closing date \\
+  \code{status} & \code{VARCHAR(20)} & \code{DEFAULT 'Active'} & Lifecycle state: Active, Upcoming, Completed \\
+  \code{created\_at} & \code{TIMESTAMPTZ} & \code{DEFAULT NOW()} & Record creation timestamp \\
+\endddtable
+
+\ddtable{batches}{batches}{Student admission cohorts grouped by program and session}
+  \code{id} & \code{VARCHAR(64)} & \code{PRIMARY KEY} & Surrogate UUID identifier \\
+  \code{code} & \code{VARCHAR(50)} & \code{NOT NULL} & Batch code (e.g., SP26-A, FA25-A) \\
+  \code{name} & \code{VARCHAR(255)} & \code{NOT NULL} & Descriptive batch and cohort title \\
+  \code{program\_id} & \code{VARCHAR(64)} & \code{FK -> programs(id) CASCADE} & Enrolled academic degree program \\
+  \code{session\_id} & \code{VARCHAR(64)} & \code{FK -> academic\_sessions(id) CASCADE} & Admission academic session \\
+  \code{section} & \code{VARCHAR(20)} & \code{DEFAULT 'A'} & Section designation (A, B, etc.) \\
+  \code{status} & \code{VARCHAR(20)} & \code{DEFAULT 'Active'} & Cohort status (Active / Graduated) \\
+  \code{semester\_count} & \code{INT} & \code{DEFAULT 4} & Total curriculum semesters (e.g., 8 for B.Sc.) \\
+  \code{created\_at} & \code{TIMESTAMPTZ} & \code{DEFAULT NOW()} & Record creation timestamp \\
+\endddtable
+
+\ddtable{courses}{courses}{8-semester degree curriculum catalog}
+  \code{id} & \code{VARCHAR(64)} & \code{PRIMARY KEY} & Surrogate UUID identifier \\
+  \code{code} & \code{VARCHAR(50)} & \code{NOT NULL} & Course code (e.g., CSE-101, CSE-305) \\
+  \code{title} & \code{VARCHAR(255)} & \code{NOT NULL} & Official course title \\
+  \code{program\_id} & \code{VARCHAR(64)} & \code{FK -> programs(id) CASCADE} & Owning academic program \\
+  \code{credits} & \code{NUMERIC(3,1)} & \code{DEFAULT 3} & Credit hours (e.g., 3.0 theory, 1.5 lab, 6.0 thesis) \\
+  \code{semester} & \code{VARCHAR(50)} & \code{DEFAULT 'Semester 1'} & Target curriculum semester (Semester 1--8) \\
+  \code{created\_at} & \code{TIMESTAMPTZ} & \code{DEFAULT NOW()} & Record creation timestamp \\
+\endddtable
+
+\ddtable{syllabus_topics}{syllabus\_topics}{Weekly syllabus roadmap and slide continuity tracker}
+  \code{id} & \code{VARCHAR(64)} & \code{PRIMARY KEY} & Surrogate UUID identifier \\
+  \code{course\_id} & \code{VARCHAR(64)} & \code{FK -> courses(id) CASCADE} & Parent course reference \\
+  \code{topic} & \code{VARCHAR(255)} & \code{NOT NULL} & Primary lecture module heading \\
+  \code{week} & \code{INT} & \code{NOT NULL, DEFAULT 1} & Scheduled academic week number \\
+  \code{sub\_topics} & \code{TEXT[]} & \code{DEFAULT '\{\}'} & PostgreSQL array of granular sub-topics \\
+  \code{teacher\_status} & \code{VARCHAR(20)} & \code{DEFAULT 'pending'} & Delivery progress: pending, current, done \\
+  \code{admin\_status} & \code{VARCHAR(20)} & \code{DEFAULT 'Draft'} & Approval state: Draft, Published, Archived \\
+  \code{total\_slides} & \code{INT} & \code{DEFAULT 0} & Total slide count in linked deck \\
+  \code{completed\_slides} & \code{INT} & \code{DEFAULT 0} & Last completed slide position \\
+  \code{material\_id} & \code{VARCHAR(64)} & Nullable & Linked \code{course\_materials} identifier \\
+  \code{material\_title} & \code{VARCHAR(255)} & Nullable & Cached presentation title for quick rendering \\
+  \code{material\_file\_name} & \code{VARCHAR(255)} & Nullable & Cached source filename (PPTX/PDF) \\
+  \code{created\_at} & \code{TIMESTAMPTZ} & \code{DEFAULT NOW()} & Record creation timestamp \\
+\endddtable
+
+% ----------------------------------------------------------------------------
+% DOMAIN B: IDENTITY, ROLES & E-ONBOARDING (Tables 7–11)
+% ----------------------------------------------------------------------------
+\subsubsection*{Domain B: Identity, Roles, and E-Onboarding Tables (Tables 7--11)}
+
+\ddtable{users}{users}{Unified authentication supertype across all system roles}
+  \code{id} & \code{VARCHAR(64)} & \code{PRIMARY KEY} & Canonical user UUID shared with role table \\
+  \code{name} & \code{VARCHAR(255)} & \code{NOT NULL} & Display full name \\
+  \code{email} & \code{VARCHAR(255)} & \code{NOT NULL, UNIQUE} & Institutional login email address \\
+  \code{password\_hash} & \code{VARCHAR(255)} & Nullable & Salted \code{bcryptjs} (10-round) digest \\
+  \code{role} & \code{VARCHAR(20)} & \code{NOT NULL} & Access tier: \code{admin}, \code{teacher}, or \code{student} \\
+  \code{notification\_prefs} & \code{JSONB} & \code{DEFAULT \{...\}} & Per-user flags (\code{emailNotifs}, \code{classAlerts}, \code{gradeAlerts}) \\
+  \code{created\_at} & \code{TIMESTAMPTZ} & \code{DEFAULT NOW()} & Account creation timestamp \\
+\endddtable
+
+\ddtable{admins}{admins}{System administrator profiles extending \code{users}}
+  \code{id} & \code{VARCHAR(64)} & \code{PK, FK -> users(id) CASCADE} & Shared user identifier \\
+  \code{name} & \code{VARCHAR(255)} & \code{NOT NULL} & Administrator full name \\
+  \code{email} & \code{VARCHAR(255)} & \code{NOT NULL} & Institutional admin email \\
+  \code{role} & \code{VARCHAR(50)} & \code{DEFAULT 'Super Admin'} & Administrative title (Super Admin / Registrar) \\
+  \code{created\_at} & \code{TIMESTAMPTZ} & \code{DEFAULT NOW()} & Record creation timestamp \\
+\endddtable
+
+\ddtable{teachers}{teachers}{Faculty member profiles extending \code{users}}
+  \code{id} & \code{VARCHAR(64)} & \code{PK, FK -> users(id) CASCADE} & Shared user identifier \\
+  \code{name} & \code{VARCHAR(255)} & \code{NOT NULL} & Faculty member full name \\
+  \code{email} & \code{VARCHAR(255)} & \code{NOT NULL} & Official institutional email \\
+  \code{department\_id} & \code{VARCHAR(64)} & \code{FK -> departments(id) SET NULL} & Affiliated department or institute \\
+  \code{designation} & \code{VARCHAR(100)} & \code{NOT NULL} & Academic rank (Professor, Associate Prof., etc.) \\
+  \code{phone} & \code{VARCHAR(50)} & Nullable & Editable contact phone number \\
+  \code{bio} & \code{TEXT} & Nullable & Faculty academic biography / research focus \\
+  \code{created\_at} & \code{TIMESTAMPTZ} & \code{DEFAULT NOW()} & Record creation timestamp \\
+\endddtable
+
+\ddtable{students}{students}{Enrolled students, statutory bio-data, onboarding documents, and verification state}
+  \code{id} & \code{VARCHAR(64)} & \code{PK, FK -> users(id) CASCADE} & Shared user identifier \\
+  \code{roll\_no} & \code{VARCHAR(50)} & \code{NOT NULL, UNIQUE} & Institutional roll number (e.g., SP26A001) \\
+  \code{name} & \code{VARCHAR(255)} & \code{NOT NULL} & Legal student full name \\
+  \code{email} & \code{VARCHAR(255)} & \code{NOT NULL} & Student institutional email \\
+  \code{batch\_id} & \code{VARCHAR(64)} & \code{FK -> batches(id) CASCADE} & Assigned academic cohort \\
+  \code{status} & \code{VARCHAR(50)} & \code{DEFAULT 'Active'} & Enrollment status (Active / Pending / Held) \\
+  \code{phone} & \code{VARCHAR(50)} & Nullable & Primary contact mobile number \\
+  \code{documents} & \code{JSONB} & \code{DEFAULT '[]'} & Array of 6 uploaded statutory document objects \\
+  \code{profile\_info} & \code{JSONB} & \code{DEFAULT '\{\}'} & Extensible profile metadata \\
+  \code{verification\_status} & \code{VARCHAR(50)} & \code{DEFAULT 'Pending Verification'} & Onboarding gate: Pending Verification / Approval / Verified / Rejected \\
+  \code{verified\_at} & \code{TIMESTAMPTZ} & Nullable & Registrar approval timestamp \\
+  \code{onboarded\_at} & \code{TIMESTAMPTZ} & Nullable & Candidate e-onboarding submission timestamp \\
+  \code{father\_name} & \code{VARCHAR(255)} & Nullable & Statutory guardian record (father) \\
+  \code{mother\_name} & \code{VARCHAR(255)} & Nullable & Statutory guardian record (mother) \\
+  \code{blood\_group} & \code{VARCHAR(10)} & Nullable & Medical blood group (e.g., A+, O+) \\
+  \code{dob} & \code{DATE} & Nullable & Date of birth \\
+  \code{address} & \code{TEXT} & Nullable & Permanent / residential address \\
+  \code{emergency\_contact} & \code{VARCHAR(50)} & Nullable & Guardian emergency contact number \\
+  \code{nid\_birth\_cert} & \code{VARCHAR(100)} & Nullable & National ID or Birth Certificate number \\
+  \code{created\_at} & \code{TIMESTAMPTZ} & \code{DEFAULT NOW()} & Record creation timestamp \\
+\endddtable
+
+\ddtable{student_otps}{student\_otps}{Time-limited one-time passcodes for public candidate verification}
+  \code{id} & \code{VARCHAR(64)} & \code{PRIMARY KEY} & Surrogate UUID identifier \\
+  \code{student\_id} & \code{VARCHAR(64)} & \code{FK -> students(id) CASCADE} & Target onboarding candidate \\
+  \code{otp} & \code{VARCHAR(10)} & \code{NOT NULL} & Generated 6-digit numeric verification code \\
+  \code{phone} & \code{VARCHAR(50)} & \code{NOT NULL} & Destination phone number \\
+  \code{email} & \code{VARCHAR(255)} & \code{NOT NULL} & Destination email address \\
+  \code{expires\_at} & \code{TIMESTAMPTZ} & \code{NOT NULL} & Expiry deadline enforcing short OTP TTL \\
+  \code{is\_verified} & \code{BOOLEAN} & \code{DEFAULT FALSE} & Flag marking successful verification \\
+  \code{created\_at} & \code{TIMESTAMPTZ} & \code{DEFAULT NOW()} & Dispatch timestamp \\
+\endddtable
+
+% ----------------------------------------------------------------------------
+% DOMAIN C: CLASSROOMS, SCHEDULES, SESSIONS, MATERIALS & LIVE SYNC (Tables 12–22)
+% ----------------------------------------------------------------------------
+\subsubsection*{Domain C: Classrooms, Schedules, Sessions, Materials, and Live Sync (Tables 12--22)}
+
+\ddtable{classrooms}{classrooms}{Core operational entity binding course, batch, teacher, room, and evaluation policy}
+  \code{id} & \code{VARCHAR(64)} & \code{PRIMARY KEY} & Surrogate UUID identifier \\
+  \code{course\_id} & \code{VARCHAR(64)} & \code{FK -> courses(id) CASCADE} & Delivered curriculum course \\
+  \code{batch\_id} & \code{VARCHAR(64)} & \code{FK -> batches(id) CASCADE} & Enrolled student batch \\
+  \code{teacher\_id} & \code{VARCHAR(64)} & \code{FK -> teachers(id) CASCADE} & Assigned owning instructor \\
+  \code{semester} & \code{VARCHAR(50)} & Nullable & Delivery semester label (e.g., Semester 4) \\
+  \code{room} & \code{VARCHAR(100)} & \code{NOT NULL} & Assigned lecture hall or laboratory \\
+  \code{start\_date} & \code{DATE} & \code{NOT NULL} & First scheduled lecture date \\
+  \code{end\_date} & \code{DATE} & \code{NOT NULL} & Closing lecture date \\
+  \code{status} & \code{VARCHAR(20)} & \code{DEFAULT 'upcoming'} & State: ongoing, upcoming, completed \\
+  \code{classes\_completed} & \code{INT} & \code{DEFAULT 0} & Running counter of delivered lectures \\
+  \code{total\_classes} & \code{INT} & \code{DEFAULT 24} & Target semester lecture quota \\
+  \code{color\_index} & \code{INT} & \code{DEFAULT 0} & UI card color palette index \\
+  \code{evaluation\_policy} & \code{JSONB} & \code{DEFAULT NULL} & Custom mark weights (CT/Assn/Proj/Att/Mid/Final) \\
+  \code{created\_at} & \code{TIMESTAMPTZ} & \code{DEFAULT NOW()} & Record creation timestamp \\
+\endddtable
+
+\ddtable{class_schedules}{class\_schedules}{Recurring weekly timetable slots per classroom}
+  \code{id} & \code{VARCHAR(64)} & \code{PRIMARY KEY} & Surrogate UUID identifier \\
+  \code{classroom\_id} & \code{VARCHAR(64)} & \code{FK -> classrooms(id) CASCADE} & Associated classroom instance \\
+  \code{day} & \code{VARCHAR(20)} & \code{NOT NULL} & Day of week (Sunday--Thursday) \\
+  \code{start\_time} & \code{VARCHAR(20)} & \code{NOT NULL} & Slot opening time (e.g., 10:00 AM) \\
+  \code{end\_time} & \code{VARCHAR(20)} & \code{NOT NULL} & Slot closing time (e.g., 11:30 AM) \\
+  \code{room} & \code{VARCHAR(100)} & \code{NOT NULL} & Scheduled campus room \\
+  \code{created\_at} & \code{TIMESTAMPTZ} & \code{DEFAULT NOW()} & Record creation timestamp \\
+\endddtable
+
+\ddtable{class_reschedules}{class\_reschedules}{Faculty lecture rescheduling and peer slot-exchange requests}
+  \code{id} & \code{VARCHAR(64)} & \code{PRIMARY KEY} & Surrogate UUID identifier \\
+  \code{classroom\_id} & \code{VARCHAR(64)} & \code{FK -> classrooms(id) CASCADE} & Originating classroom \\
+  \code{schedule\_id} & \code{VARCHAR(64)} & \code{FK -> class\_schedules(id) SET NULL} & Optional original routine slot \\
+  \code{request\_type} & \code{VARCHAR(20)} & \code{NOT NULL, DEFAULT 'Reschedule'} & Mode: \code{Reschedule} or \code{Swap} \\
+  \code{requested\_by\_teacher\_id} & \code{VARCHAR(64)} & \code{FK -> teachers(id) CASCADE} & Initiating faculty member \\
+  \code{target\_teacher\_id} & \code{VARCHAR(64)} & \code{FK -> teachers(id) SET NULL} & Peer faculty member (for Slot Swaps) \\
+  \code{target\_classroom\_id} & \code{VARCHAR(64)} & \code{FK -> classrooms(id) SET NULL} & Counterpart classroom (for Slot Swaps) \\
+  \code{original\_date} & \code{DATE} & \code{NOT NULL} & Original lecture calendar date \\
+  \code{original\_time} & \code{VARCHAR(50)} & \code{NOT NULL} & Original time window \\
+  \code{new\_date} & \code{DATE} & \code{NOT NULL} & Proposed replacement date \\
+  \code{new\_start\_time} & \code{VARCHAR(20)} & \code{NOT NULL} & Replacement start time \\
+  \code{new\_end\_time} & \code{VARCHAR(20)} & \code{NOT NULL} & Replacement end time \\
+  \code{new\_room} & \code{VARCHAR(100)} & Nullable & Replacement physical room \\
+  \code{reason} & \code{TEXT} & \code{NOT NULL} & Academic or logistical justification \\
+  \code{status} & \code{VARCHAR(20)} & \code{NOT NULL, DEFAULT 'Pending'} & Pending, Approved, Rejected, or Cancelled \\
+  \code{created\_at} & \code{TIMESTAMPTZ} & \code{DEFAULT NOW()} & Request submission timestamp \\
+\endddtable
+
+\ddtable{class_sessions}{class\_sessions}{Chronological log of conducted lectures and generated slide digests}
+  \code{id} & \code{VARCHAR(64)} & \code{PRIMARY KEY} & Surrogate UUID identifier \\
+  \code{classroom\_id} & \code{VARCHAR(64)} & \code{FK -> classrooms(id) CASCADE} & Parent classroom \\
+  \code{date} & \code{TIMESTAMPTZ} & \code{NOT NULL} & Lecture date and time \\
+  \code{topic\_covered} & \code{VARCHAR(255)} & \code{NOT NULL} & Primary topic delivered during session \\
+  \code{notes} & \code{TEXT} & Nullable & Instructor summary remarks or references \\
+  \code{duration} & \code{VARCHAR(50)} & \code{DEFAULT '1h 30m'} & Lecture duration string \\
+  \code{slide\_summary} & \code{JSONB} & \code{DEFAULT NULL} & Lecture Digest metadata (slide range, deck ID) \\
+  \code{conducted\_at} & \code{TIMESTAMPTZ} & \code{DEFAULT NOW()} & Session completion timestamp \\
+\endddtable
+
+\ddtable{attendance_records}{attendance\_records}{Per-session individual student attendance ledger}
+  \code{id} & \code{VARCHAR(64)} & \code{PRIMARY KEY} & Surrogate UUID identifier \\
+  \code{session\_id} & \code{VARCHAR(64)} & \code{FK -> class\_sessions(id) CASCADE} & Conducted lecture session \\
+  \code{classroom\_id} & \code{VARCHAR(64)} & \code{FK -> classrooms(id) CASCADE} & Parent classroom (for fast rollups) \\
+  \code{student\_id} & \code{VARCHAR(64)} & \code{FK -> students(id) CASCADE} & Enrolled student \\
+  \code{status} & \code{VARCHAR(20)} & \code{NOT NULL} & \code{present}, \code{absent}, or \code{late} \\
+  \code{created\_at} & \code{TIMESTAMPTZ} & \code{DEFAULT NOW()} & Recording timestamp \\
+  \multicolumn{4}{@{}l}{\textit{Composite Constraint:} \code{CONSTRAINT unique\_session\_student UNIQUE(session\_id, student\_id)}} \\
+\endddtable
+
+\ddtable{live_attendance_codes}{live\_attendance\_codes}{Expiring 6-digit self-attendance PINs for live classroom check-in}
+  \code{id} & \code{VARCHAR(64)} & \code{PRIMARY KEY} & Surrogate UUID identifier \\
+  \code{classroom\_id} & \code{VARCHAR(64)} & \code{FK -> classrooms(id) CASCADE} & Active live classroom \\
+  \code{session\_id} & \code{VARCHAR(64)} & Nullable & Linked today's \code{class\_sessions.id} \\
+  \code{teacher\_id} & \code{VARCHAR(64)} & Nullable & Issuing instructor ID \\
+  \code{pin\_code} & \code{VARCHAR(10)} & \code{NOT NULL} & Random 6-digit check-in PIN \\
+  \code{topic} & \code{VARCHAR(255)} & Nullable & Active lecture topic banner \\
+  \code{expires\_at} & \code{TIMESTAMPTZ} & \code{NOT NULL} & Expiration deadline (2--60 min, default 15) \\
+  \code{created\_at} & \code{TIMESTAMPTZ} & \code{DEFAULT NOW()} & Issuance timestamp \\
+\endddtable
+
+\ddtable{live_polls}{live\_polls}{Real-time multiple-choice concept check polls launched during lectures}
+  \code{id} & \code{VARCHAR(64)} & \code{PRIMARY KEY} & Surrogate UUID identifier \\
+  \code{classroom\_id} & \code{VARCHAR(64)} & \code{FK -> classrooms(id) CASCADE} & Target live classroom \\
+  \code{question} & \code{TEXT} & \code{NOT NULL} & Concept question prompt \\
+  \code{options} & \code{JSONB} & \code{NOT NULL} & JSON array of choice options (A, B, C, D) \\
+  \code{is\_active} & \code{BOOLEAN} & \code{DEFAULT TRUE} & Open/closed polling flag \\
+  \code{expires\_at} & \code{TIMESTAMPTZ} & Nullable & Optional countdown timer expiry \\
+  \code{created\_at} & \code{TIMESTAMPTZ} & \code{DEFAULT NOW()} & Poll launch timestamp \\
+\endddtable
+
+\ddtable{live_poll_votes}{live\_poll\_votes}{One-vote-per-student responses to live classroom polls}
+  \code{id} & \code{VARCHAR(64)} & \code{PRIMARY KEY} & Surrogate UUID identifier \\
+  \code{poll\_id} & \code{VARCHAR(64)} & \code{FK -> live\_polls(id) CASCADE} & Parent live poll \\
+  \code{student\_id} & \code{VARCHAR(64)} & \code{NOT NULL} & Voting student identifier \\
+  \code{option\_key} & \code{VARCHAR(4)} & \code{NOT NULL} & Selected option key (A, B, C, or D) \\
+  \code{created\_at} & \code{TIMESTAMPTZ} & \code{DEFAULT NOW()} & Vote submission timestamp \\
+  \multicolumn{4}{@{}l}{\textit{Composite Constraint:} \code{CONSTRAINT unique\_poll\_student\_vote UNIQUE(poll\_id, student\_id)}} \\
+\endddtable
+
+\ddtable{course_materials}{course\_materials}{Uploaded PPTX, PDF, and reading resources per classroom/course}
+  \code{id} & \code{VARCHAR(64)} & \code{PRIMARY KEY} & Surrogate UUID identifier \\
+  \code{classroom\_id} & \code{VARCHAR(64)} & \code{FK -> classrooms(id) CASCADE} & Target classroom (nullable for shared course) \\
+  \code{course\_id} & \code{VARCHAR(64)} & \code{FK -> courses(id) CASCADE} & Associated curriculum course \\
+  \code{title} & \code{VARCHAR(255)} & \code{NOT NULL} & Display deck or document title \\
+  \code{description} & \code{TEXT} & Nullable & Study summary or notes \\
+  \code{file\_name} & \code{VARCHAR(255)} & \code{NOT NULL} & Original uploaded file name \\
+  \code{file\_type} & \code{VARCHAR(50)} & \code{DEFAULT 'PDF'} & Format tag (PDF, PPTX, SLIDES, etc.) \\
+  \code{file\_data} & \code{TEXT} & Nullable & Relative \code{/uploads/...} disk URL or payload \\
+  \code{file\_size} & \code{VARCHAR(50)} & \code{DEFAULT '1.0 MB'} & Human-readable file size badge \\
+  \code{last\_slide} & \code{INT} & \code{DEFAULT 1} & Cached last viewed slide number \\
+  \code{total\_slides} & \code{INT} & \code{DEFAULT 1} & Total slide count of deck \\
+  \code{uploaded\_at} & \code{TIMESTAMPTZ} & \code{DEFAULT NOW()} & Material publication timestamp \\
+\endddtable
+
+\ddtable{material_slide_states}{material\_slide\_states}{Persistent in-app presentation resume pointer per slide deck}
+  \code{id} & \code{VARCHAR(64)} & \code{PRIMARY KEY} & Surrogate UUID identifier \\
+  \code{material\_id} & \code{VARCHAR(64)} & \code{NOT NULL, UNIQUE} & Linked \code{course\_materials.id} (\code{unique\_material\_deck}) \\
+  \code{classroom\_id} & \code{VARCHAR(64)} & Nullable & Classroom where deck was presented \\
+  \code{teacher\_id} & \code{VARCHAR(64)} & Nullable & Last presenting instructor \\
+  \code{last\_slide} & \code{INT} & \code{NOT NULL, DEFAULT 1} & Exact slide index where lecture stopped \\
+  \code{total\_slides} & \code{INT} & \code{NOT NULL, DEFAULT 1} & Verified total slides in deck \\
+  \code{material\_title} & \code{VARCHAR(255)} & Nullable & Cached title for continuity banners \\
+  \code{updated\_at} & \code{TIMESTAMPTZ} & \code{DEFAULT NOW()} & Last slide-navigation sync timestamp \\
+\endddtable
+
+\ddtable{slide_annotations}{slide\_annotations}{Persisted per-slide instructor whiteboard ink strokes}
+  \code{id} & \code{VARCHAR(64)} & \code{PRIMARY KEY} & Surrogate UUID identifier \\
+  \code{material\_id} & \code{VARCHAR(64)} & \code{NOT NULL, UNIQUE} & Linked deck (\code{unique\_material\_annotations}) \\
+  \code{classroom\_id} & \code{VARCHAR(64)} & Nullable & Owning classroom context \\
+  \code{drawings} & \code{JSONB} & \code{DEFAULT '\{\}'} & Slide-indexed vector stroke paths and colors \\
+  \code{updated\_at} & \code{TIMESTAMPTZ} & \code{DEFAULT NOW()} & Last ink save timestamp \\
+\endddtable
+
+% ----------------------------------------------------------------------------
+% DOMAIN D: COURSEWORK, GRADING, TRANSCRIPTS, PROMOTIONS & GOVERNANCE (Tables 23–30)
+% ----------------------------------------------------------------------------
+\subsubsection*{Domain D: Coursework, Grading, Transcripts, Promotions, and Governance (Tables 23--30)}
+
+\ddtable{assignments}{assignments}{Coursework assignments published within classrooms}
+  \code{id} & \code{VARCHAR(64)} & \code{PRIMARY KEY} & Surrogate UUID identifier \\
+  \code{classroom\_id} & \code{VARCHAR(64)} & \code{FK -> classrooms(id) CASCADE} & Owning classroom \\
+  \code{title} & \code{VARCHAR(255)} & \code{NOT NULL} & Assignment title \\
+  \code{description} & \code{TEXT} & Nullable & Problem statement and rubric guidelines \\
+  \code{due\_date} & \code{DATE} & \code{NOT NULL} & Submission deadline \\
+  \code{total\_marks} & \code{NUMERIC(5,2)} & \code{DEFAULT 20} & Maximum achievable marks \\
+  \code{status} & \code{VARCHAR(20)} & \code{DEFAULT 'Active'} & Active, Upcoming, or Closed \\
+  \code{submissions} & \code{INT} & \code{DEFAULT 0} & Denormalized counter of turned-in submissions \\
+  \code{created\_at} & \code{TIMESTAMPTZ} & \code{DEFAULT NOW()} & Creation timestamp \\
+\endddtable
+
+\ddtable{assignment_submissions}{assignment\_submissions}{Student assignment uploads, grading scores, and instructor feedback}
+  \code{id} & \code{VARCHAR(64)} & \code{PRIMARY KEY} & Surrogate UUID identifier \\
+  \code{assignment\_id} & \code{VARCHAR(64)} & \code{FK -> assignments(id) CASCADE} & Parent assignment \\
+  \code{student\_id} & \code{VARCHAR(64)} & \code{FK -> students(id) CASCADE} & Submitting student \\
+  \code{submission\_text} & \code{TEXT} & Nullable & Inline student answer or summary remarks \\
+  \code{attachment\_urls} & \code{JSONB} & \code{DEFAULT '[]'} & Server \code{/uploads/...} solution file URLs \\
+  \code{github\_url} & \code{VARCHAR(255)} & Nullable & Optional repository URL for coding labs \\
+  \code{status} & \code{VARCHAR(30)} & \code{DEFAULT 'Submitted'} & Submitted or Graded \\
+  \code{submitted\_at} & \code{TIMESTAMPTZ} & \code{DEFAULT NOW()} & Submission timestamp \\
+  \code{obtained\_marks} & \code{NUMERIC(5,2)} & Nullable & Marks awarded by instructor \\
+  \code{feedback} & \code{TEXT} & Nullable & Qualitative grading feedback \\
+  \code{graded\_at} & \code{TIMESTAMPTZ} & Nullable & Evaluation timestamp \\
+  \multicolumn{4}{@{}l}{\textit{Composite Constraint:} \code{CONSTRAINT unique\_student\_assignment UNIQUE(student\_id, assignment\_id)}} \\
+\endddtable
+
+\ddtable{tests}{tests}{Scheduled Class Tests (CTs), quizzes, and midterm assessments}
+  \code{id} & \code{VARCHAR(64)} & \code{PRIMARY KEY} & Surrogate UUID identifier \\
+  \code{classroom\_id} & \code{VARCHAR(64)} & \code{FK -> classrooms(id) CASCADE} & Owning classroom (inherits physical room via join) \\
+  \code{title} & \code{VARCHAR(255)} & \code{NOT NULL} & Assessment title (e.g., CT-1, Midterm Exam) \\
+  \code{description} & \code{TEXT} & Nullable & Syllabus scope and exam instructions \\
+  \code{test\_date} & \code{DATE} & \code{NOT NULL} & Examination date \\
+  \code{duration} & \code{VARCHAR(50)} & \code{DEFAULT '1h'} & Allotted exam duration \\
+  \code{total\_marks} & \code{NUMERIC(5,2)} & \code{DEFAULT 25} & Maximum test marks \\
+  \code{status} & \code{VARCHAR(20)} & \code{DEFAULT 'Upcoming'} & Upcoming or Completed \\
+  \code{submissions} & \code{INT} & \code{DEFAULT 0} & Evaluated student scripts count \\
+  \code{created\_at} & \code{TIMESTAMPTZ} & \code{DEFAULT NOW()} & Creation timestamp \\
+\endddtable
+
+\ddtable{grade_records}{grade\_records}{Granular continuous assessment marks across assignments and class tests}
+  \code{id} & \code{VARCHAR(64)} & \code{PRIMARY KEY} & Surrogate UUID identifier \\
+  \code{classroom\_id} & \code{VARCHAR(64)} & \code{FK -> classrooms(id) CASCADE} & Parent classroom \\
+  \code{student\_id} & \code{VARCHAR(64)} & \code{FK -> students(id) CASCADE} & Assessed student \\
+  \code{assignment\_id} & \code{VARCHAR(64)} & \code{FK -> assignments(id) CASCADE} & Nullable FK when recording assignment mark \\
+  \code{test\_id} & \code{VARCHAR(64)} & \code{FK -> tests(id) CASCADE} & Nullable FK when recording CT/quiz mark \\
+  \code{obtained\_marks} & \code{NUMERIC(5,2)} & \code{NOT NULL} & Raw score achieved \\
+  \code{total\_marks} & \code{NUMERIC(5,2)} & \code{NOT NULL} & Maximum score denominator \\
+  \code{remarks} & \code{TEXT} & Nullable & Examiner annotations \\
+  \code{created\_at} & \code{TIMESTAMPTZ} & \code{DEFAULT NOW()} & Entry timestamp \\
+\endddtable
+
+\ddtable{student_transcripts}{student\_transcripts}{Official published semester grades and GPA ledger}
+  \code{id} & \code{VARCHAR(64)} & \code{PRIMARY KEY} & Surrogate UUID identifier \\
+  \code{student\_id} & \code{VARCHAR(64)} & \code{FK -> students(id) CASCADE} & Evaluated student \\
+  \code{course\_id} & \code{VARCHAR(64)} & \code{FK -> courses(id) CASCADE} & Evaluated course \\
+  \code{semester} & \code{VARCHAR(50)} & \code{NOT NULL} & Academic semester label \\
+  \code{ct\_mark} & \code{NUMERIC(5,2)} & \code{DEFAULT 0} & Weighted Class Test component \\
+  \code{assn\_mark} & \code{NUMERIC(5,2)} & \code{DEFAULT 0} & Weighted Assignment component \\
+  \code{proj\_mark} & \code{NUMERIC(5,2)} & \code{DEFAULT 0} & Weighted Project / Lab component \\
+  \code{att\_mark} & \code{NUMERIC(5,2)} & \code{DEFAULT 0} & Weighted Attendance component \\
+  \code{midterm\_mark} & \code{NUMERIC(5,2)} & \code{DEFAULT 0} & Weighted Midterm Exam component \\
+  \code{final\_exam\_mark} & \code{NUMERIC(5,2)} & \code{DEFAULT 0} & Weighted Final Exam component \\
+  \code{total\_score} & \code{NUMERIC(5,2)} & \code{DEFAULT 0} & Aggregated percentage score (0--100) \\
+  \code{letter\_grade} & \code{VARCHAR(10)} & \code{DEFAULT 'F'} & Official letter grade (A+, A, A-, B+, ..., F) \\
+  \code{grade\_point} & \code{NUMERIC(3,2)} & \code{DEFAULT 0.00} & UGC 4.00-scale grade point \\
+  \code{created\_at} & \code{TIMESTAMPTZ} & \code{DEFAULT NOW()} & Publication timestamp \\
+  \multicolumn{4}{@{}l}{\textit{Composite Constraint:} \code{CONSTRAINT unique\_student\_course UNIQUE(student\_id, course\_id)}} \\
+\endddtable
+
+\ddtable{batch_promotion_logs}{batch\_promotion\_logs}{Immutable audit trail of semester cohort promotions}
+  \code{id} & \code{VARCHAR(64)} & \code{PRIMARY KEY} & Surrogate UUID identifier \\
+  \code{batch\_id} & \code{VARCHAR(64)} & \code{FK -> batches(id) CASCADE} & Promoted cohort \\
+  \code{batch\_name} & \code{VARCHAR(255)} & \code{NOT NULL} & Historical snapshot of batch title \\
+  \code{batch\_code} & \code{VARCHAR(50)} & \code{NOT NULL} & Historical snapshot of batch code \\
+  \code{previous\_semester} & \code{INT} & \code{NOT NULL} & Originating semester number \\
+  \code{target\_semester} & \code{INT} & \code{NOT NULL} & Promoted destination semester number \\
+  \code{total\_students} & \code{INT} & \code{NOT NULL, DEFAULT 0} & Total cohort headcount evaluated \\
+  \code{promoted\_count} & \code{INT} & \code{NOT NULL, DEFAULT 0} & Students cleanly promoted \\
+  \code{held\_count} & \code{INT} & \code{NOT NULL, DEFAULT 0} & Students held back \\
+  \code{improvement\_count} & \code{INT} & \code{NOT NULL, DEFAULT 0} & Students flagged for grade improvement \\
+  \code{gap\_count} & \code{INT} & \code{NOT NULL, DEFAULT 0} & Students on academic gap \\
+  \code{drop\_count} & \code{INT} & \code{NOT NULL, DEFAULT 0} & Students dropped from cohort \\
+  \code{executed\_by} & \code{VARCHAR(255)} & \code{DEFAULT 'System Admin'} & Executing registrar administrator \\
+  \code{created\_at} & \code{TIMESTAMPTZ} & \code{DEFAULT NOW()} & Audit execution timestamp \\
+\endddtable
+
+\ddtable{announcements}{announcements}{Multi-scope institutional notices with PDF attachments}
+  \code{id} & \code{VARCHAR(64)} & \code{PRIMARY KEY} & Surrogate UUID identifier \\
+  \code{title} & \code{VARCHAR(255)} & \code{NOT NULL} & Notice headline \\
+  \code{content} & \code{TEXT} & \code{NOT NULL} & Full notice body \\
+  \code{date} & \code{TIMESTAMPTZ} & \code{NOT NULL} & Publication date \\
+  \code{author\_id} & \code{VARCHAR(64)} & \code{NOT NULL} & Publishing user ID \\
+  \code{author\_name} & \code{VARCHAR(255)} & \code{NOT NULL} & Cached author display name \\
+  \code{author\_role} & \code{VARCHAR(20)} & \code{NOT NULL} & Author role (\code{admin} or \code{teacher}) \\
+  \code{audience\_type} & \code{VARCHAR(20)} & \code{NOT NULL} & Targeting scope: Global, Program, Batch, Course \\
+  \code{program\_id} & \code{VARCHAR(64)} & \code{FK -> programs(id) SET NULL} & Target program (when Program-scoped) \\
+  \code{batch\_id} & \code{VARCHAR(64)} & \code{FK -> batches(id) SET NULL} & Target batch (when Batch-scoped) \\
+  \code{course\_id} & \code{VARCHAR(64)} & \code{FK -> courses(id) SET NULL} & Target course (when Course-scoped) \\
+  \code{status} & \code{VARCHAR(20)} & \code{DEFAULT 'Published'} & Publication state \\
+  \code{priority} & \code{VARCHAR(20)} & \code{DEFAULT 'Normal'} & Urgency flag (Normal, High, Urgent) \\
+  \code{attachment\_name} & \code{VARCHAR(255)} & Nullable & Display filename of attached circular \\
+  \code{attachment\_url} & \code{TEXT} & Nullable & Relative \code{/uploads/...} attachment link \\
+  \code{created\_at} & \code{TIMESTAMPTZ} & \code{DEFAULT NOW()} & Record creation timestamp \\
+\endddtable
+
+\ddtable{app_settings}{app\_settings}{Singleton institutional branding and configuration store}
+  \code{id} & \code{VARCHAR(64)} & \code{PK, DEFAULT 'default'} & Singleton key (\code{'default'}) \\
+  \code{school\_name} & \code{VARCHAR(255)} & \code{NOT NULL, DEFAULT 'Jahangirnagar University'} & Official university title displayed in headers \\
+  \code{logo\_base64} & \code{TEXT} & Nullable & Custom uploaded emblem payload \\
+  \code{updated\_at} & \code{TIMESTAMPTZ} & \code{DEFAULT NOW()} & Last settings modification timestamp \\
+\endddtable

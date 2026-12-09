@@ -1,0 +1,15 @@
+flowchart LR
+    Admin[Administrator]
+    Teacher[Teacher / Faculty]
+    Student[Student]
+    Public[Public Candidate / Verifier]
+    Sys((0.0 Scholaris<br/>Classroom Management System))
+
+    Admin -->|"Academic Setup, Approvals, Promotions"| Sys
+    Sys -->|"Analytics, Transcripts, Audit Logs"| Admin
+    Teacher -->|"Sessions, PINs, Polls, Grades, Slides"| Sys
+    Sys -->|"Rosters, Submissions, Early-Warning Radar"| Teacher
+    Student -->|"PIN Check-In, Poll Votes, Assignments"| Sys
+    Sys -->|"Timeline, Slides, CGPA, Notices"| Student
+    Public -->|"Roll Lookup, OTP, 6 Docs, Verify Code"| Sys
+    Sys -->|"Onboarding Confirmation, Verified Transcript"| Public
