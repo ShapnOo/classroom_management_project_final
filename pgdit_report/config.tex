@@ -68,7 +68,9 @@
 \usepackage[hidelinks,plainpages=false,pdfpagelabels,hypertexnames=false]{hyperref}
 
 % Clean line-breaking stretch for long identifiers/URLs while keeping strict justification
-\setlength{\emergencystretch}{2.5em}
+\setlength{\emergencystretch}{4em}
+\tolerance=2000
+\hbadness=10000
 \raggedbottom
 
 % ----------------------------------------------------------------------------
@@ -169,5 +171,6 @@
 }
 
 % Inline code & breakable URL helpers inheriting surrounding font size
-\newcommand{\code}[1]{{\ttfamily #1}}
+\newcommand{\codeus}{\textunderscore\allowbreak}
+\newcommand{\code}[1]{{\ttfamily\let\_\codeus #1}}
 \newcommand{\apiurl}[1]{{\ttfamily\nolinkurl{#1}}}
