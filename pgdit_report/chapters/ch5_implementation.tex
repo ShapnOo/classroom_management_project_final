@@ -215,6 +215,76 @@ export const verifyTranscriptCode = async (req: Request, res: Response) => {
 };
 \end{lstlisting}
 
+\section{Portal-by-Portal Feature Walkthrough and User Capabilities}
+
+While the preceding section examined core backend algorithms, the practical value of \ProjectShortTitle\ lies in the end-to-end capabilities delivered across its four dedicated user interfaces. Table~\ref{tab:portal_capabilities} and the subsections below summarize every implemented operational workflow available to public visitors, university administrators, course instructors, and enrolled students.
+
+\subsection{Public Web Portal and Five-Step Student E-Onboarding (\texorpdfstring{\code{publicweb/}}{publicweb/})}
+
+\begin{itemize}
+  \item \textbf{Interactive 3D Campus Showcase:} Visitors arriving at port~\code{3001} interact with \code{Campus3DMonumentCanvas} and scroll-synchronized spatial panels (\code{CampusScrollStage}) displaying real-time institutional statistics (total programs, departments, faculty, and verified students) retrieved from \apiurl{/api/public/landing-data}, along with direct navigation into candidate onboarding and portal authentication.
+  \item \textbf{Zero-Auth Candidate Onboarding Funnel:} Newly admitted candidates launch \apiurl{/onboarding} and complete a structured five-stage verification sequence:
+  \begin{enumerate}
+    \item \textit{Admission Record Lookup (\code{StepLookup}):} Queries pre-seeded registrar eligibility records using Admission Roll Number and registered email.
+    \item \textit{2FA OTP Verification (\code{OtpVerificationModal}):} Validates the time-limited 6-digit passcode stored in \code{student\_otps} prior to unlocking personal bio-data entry.
+    \item \textit{Statutory Bio-Data Entry (\code{StepBioData}):} Captures father/mother names and occupations, blood group, date of birth, gender, NID or 17-digit Birth Certificate number, emergency guardian contacts, present/permanent addresses, and a custom account password.
+    \item \textit{Six Statutory Document Uploads (\code{StepDocuments}):} Uploads binary files via \apiurl{/api/upload/file} for (i) Passport Photograph, (ii) Applicant Signature Specimen, (iii) SSC Certificate/Marksheet, (iv) HSC Certificate/Marksheet, (v) NID or Digital Birth Certificate, and (vi) Admission Fee Bank Challan/Payment Receipt, with live document modal previewing.
+    \item \textit{Confirmation Receipt (\code{StepConfirmed}):} Transitions the candidate dossier to \code{Pending Approval} for administrative clearance.
+  \end{enumerate}
+  \item \textbf{Public Transcript Authentication (\apiurl{/verify/transcript/[code]}):} External employers, scholarship boards, and admissions officers scan QR codes printed on official student transcripts (or open verification URLs directly) to validate HMAC-SHA256 signatures against live PostgreSQL \code{student\_transcripts} records.
+\end{itemize}
+
+\subsection{Administrator Governance Portal (\texorpdfstring{\apiurl{/dashboard/admin}}{/dashboard/admin})}
+
+\begin{itemize}
+  \item \textbf{Institutional Executive Dashboard:} Visualizes live database KPIs (enrolled students, faculty headcount, active classrooms, batch count, average attendance rate), Recharts departmental enrollment distribution, attendance trends, and quick launch cards into ongoing lectures.
+  \item \textbf{Academic Hierarchy Setup:} Full CRUD management over university Programs (e.g., B.Sc. in CSE, PGDIT), Departments/Institutes, Academic Sessions, Batches, 8-Semester Courses (credit weights and semester assignments), Weekly Syllabus Topics, and Campus Rooms.
+  \item \textbf{Admissions Verification Queue:} Allows registrar officers to inspect newly onboarded student dossiers side-by-side with all six uploaded statutory documents and execute one-click \code{Approve} or \code{Reject} decisions that immediately gate student portal login.
+  \item \textbf{Classroom Allocation, Master Routine, and Reschedule Approval:} Binds each Course, Batch, Instructor, Physical Room, Semester, and session date bounds; configures recurring weekly schedules; and approves or rejects faculty class reschedule requests.
+  \item \textbf{Batch Semester Promotion Engine:} Evaluates cohort progression at semester end, classifying outcomes (\code{Promoted}, \code{Held}, \code{Improvement}, \code{Gap}, \code{Drop}), writing immutable audit snapshots to \code{batch\_promotion\_logs}, and supporting non-promoted student reintegration or improvement-mark entry.
+  \item \textbf{Institutional Reporting, Branding, and Announcements:} Generates Student Transcripts (with QR verification codes), Session-Semester GPA tabulations, Classroom Attendance reports, Test Performance summaries, and the cross-campus 75\% At-Risk Radar; configures university identity/logo in \code{app\_settings}; and publishes \code{Global}, \code{Program}, \code{Batch}, or \code{Course} announcements with PDF circular attachments.
+\end{itemize}
+
+\subsection{Teacher Portal and Live Classroom Cockpit (\texorpdfstring{\apiurl{/dashboard/teacher}}{/dashboard/teacher})}
+
+\begin{itemize}
+  \item \textbf{Teacher Dashboard and Direct Live Launch:} Displays assigned ongoing classrooms, daily routine cards, pending coursework grading badges, and live 75\% Attendance Early-Warning alerts directly upon sign-in, with one-click navigation into any live classroom workspace.
+  \item \textbf{Live Classroom Cockpit (\code{LiveClassroomWorkspace}):} Consolidates classroom delivery tools into a single screen: switching active weekly syllabus modules (\code{pending}/\code{current}/\code{done}), launching the interactive PPTX/PDF Slide Presenter (\code{SlideDeckPresenterModal}) with database-persisted slide resume position and saved whiteboard ink strokes, issuing 15-minute 6-digit self-attendance PINs with live checked-in student tracking, running real-time A/B/C/D Concept Polls with live vote histograms, bulk-marking or overriding attendance, and closing sessions with structured Lecture Digests.
+  \item \textbf{Coursework and Side-by-Side PDF Grading Studio:} Enables creating Assignments and Class Tests, and reviewing student submissions inside \code{AssignmentPdfGradingStudio}---rendering uploaded student PDF solutions beside mark inputs and feedback fields with keyboard shortcuts (\code{Cmd/Ctrl+Enter} to save and advance to the next student).
+  \item \textbf{Configurable Evaluation Policy and Final Grade Publishing:} Lets faculty select UGC/Continuous/Exam-heavy presets or customize mark weightings across Class Tests (with \code{Best N of M} aggregation rules), Assignments, Term Projects, Attendance, Midterm, and Final Exam (validated to sum to 100), computing real database totals, letter grades (A+ to F), and UGC 4.00-scale grade points before publishing to \code{student\_transcripts}.
+  \item \textbf{Conflict-Free Class Rescheduler, Slot Swaps, Profile, and Settings:} Recommends collision-free replacement rooms and time slots cross-checked against faculty, batch, and room timetables; supports peer faculty slot-swap requests; and manages teacher profile biography, contact details, password rotation, and notification toggles.
+\end{itemize}
+
+\subsection{Student Self-Service Portal (\texorpdfstring{\apiurl{/dashboard/student}}{/dashboard/student})}
+
+\begin{itemize}
+  \item \textbf{Student Dashboard and Smart Topbar:} Summarizes active classrooms, today's class timetable, overall attendance standing, pending assignment tasks, recent notices, and role-aware Topbar alert dropdowns with global quick search.
+  \item \textbf{Classroom Detail and Class-Wise Academic Timeline:} Inside \apiurl{/dashboard/student/classrooms/[id]}, students inspect chronological session history (\code{Class \#01}, \code{Class \#02}, etc.), covered topics, remaining syllabus percentage, slide deck stopping page, and personal attendance record for each lecture, alongside live 6-digit PIN self check-in and active poll voting cards.
+  \item \textbf{Eight-Semester Curriculum Roadmap and Read-Only Study Mode:} Groups degree courses across Semesters~1--8 with \code{Completed}, \code{Running}, and \code{Upcoming} badges; filters lecture decks and lab code files (\code{SQL}, \code{C++}) by course inside distraction-free Study Mode without exposing instructor polling or quiz controls.
+  \item \textbf{Coursework, Tests, Attendance Eligibility, and Visual Academic Performance:} Supports uploading real assignment solution PDFs to server storage plus GitHub links and viewing graded feedback; inspecting scheduled Class Tests and scores; tracking per-course attendance against the mandatory 75\% examination threshold; and exploring Recharts GPA progression charts alongside print-formatted (\code{@media print}) QR-verified transcripts.
+  \item \textbf{Digital Student ID, Notices, Dynamic Calendar, and Account Settings:} Displays a printable Digital Student ID Card alongside all six verified statutory onboarding documents; provides a searchable multi-scope Notice Board with PDF circular downloads; renders a dynamic batch calendar incorporating approved reschedules; and enables updating emergency contact details, notification preferences, and account passwords.
+\end{itemize}
+
+\begin{table}[H]
+  \centering
+  \caption{Summary of End-User Operational Capabilities Across All Four System Portals}
+  \label{tab:portal_capabilities}
+  \vspace{4pt}
+  {\singlespacing\footnotesize
+  \begin{tabularx}{\textwidth}{@{}P{0.20\textwidth} P{0.21\textwidth} L@{}}
+    \toprule
+    \theadrow \thcell{Portal / Interface} & \thcell{Target Persona} & \thcell{Key Implemented Interactive Capabilities} \\
+    \midrule
+    Public Web (:3001) & Prospective Candidate / Verifier & Interactive 3D campus showcase, live stats, 5-step OTP onboarding, 6 statutory doc uploads, QR HMAC transcript verification. \\
+    \rowcolor{tableSubtleRow}
+    Admin Portal (:3000) & University Registrar / Admin & Academic setup CRUD, dossier approval/rejection, classroom \& routine allocation, batch promotions, reports, branding settings. \\
+    Teacher Portal (:3000) & Course Instructor / Faculty & Live slide presenter + ink, 6-digit check-in PIN, live polls, PDF grading studio, custom policy publishing, 75\% risk radar, conflict-free swaps. \\
+    \rowcolor{tableSubtleRow}
+    Student Portal (:3000) & Verified Enrolled Student & Class-wise timeline, PIN check-in, poll voting, 8-sem roadmap, Study Mode slides, disk PDF uploads, Recharts GPA, Digital ID Card, password rotation. \\
+    \bottomrule
+  \end{tabularx}}
+\end{table}
+
 \section{Complete REST API Documentation}
 
 The Express backend mounts 169 concrete route handlers across six top-level namespaces (\code{/api/auth}, \code{/api/public}, \code{/api/upload}, \code{/api/admin}, \code{/api/teacher}, and \code{/api/student}) plus \code{/api/health} and \code{/api/docs}. Tables~\ref{tab:api_part1} and~\ref{tab:api_part2} present the complete endpoint inventory audited directly from \code{backend/src/routes/}.

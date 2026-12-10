@@ -9,14 +9,16 @@
 \newcommand{\ProjectTitle}{Scholaris: A Full-Stack Academic \& Classroom Management System}
 \newcommand{\ProjectShortTitle}{Scholaris}
 
-% Group Lead & Team Member
+% Project Group Members
 \newcommand{\StudentOneName}{Tahmid Afsar Shapno}
 \newcommand{\StudentOneID}{25315}
 \newcommand{\StudentTwoName}{Md. Mehedi Hasan}
 \newcommand{\StudentTwoID}{25333}
 
-% Session & Submission Date (Edit placeholders below if needed)
-\newcommand{\StudentSession}{[ENTER SESSION, e.g., 2025--2026]}
+% Batch, Intake & Submission Date
+\newcommand{\StudentBatch}{28}
+\newcommand{\StudentIntake}{Fall 2025}
+\newcommand{\StudentSession}{Batch \StudentBatch\ (Intake: \StudentIntake)}
 \newcommand{\DefenseDay}{[ENTER DAY]}
 \newcommand{\SubmissionDate}{December 2026}
 
@@ -170,7 +172,7 @@
   \end{figure}
 }
 
-% Inline code & breakable URL helpers inheriting surrounding font size
-\newcommand{\codeus}{\textunderscore\allowbreak}
-\newcommand{\code}[1]{{\ttfamily\let\_\codeus #1}}
-\newcommand{\apiurl}[1]{{\ttfamily\nolinkurl{#1}}}
+% Inline code & breakable URL helpers inheriting surrounding font size (robust for captions/TOC)
+\DeclareRobustCommand{\codeus}{\textunderscore\allowbreak}
+\DeclareRobustCommand{\code}[1]{{\ttfamily\let\_\codeus #1}}
+\DeclareRobustCommand{\apiurl}[1]{{\ttfamily\nolinkurl{#1}}}

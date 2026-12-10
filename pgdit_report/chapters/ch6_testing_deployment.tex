@@ -20,7 +20,7 @@ To ensure production stability across the three-tier monorepo and prevent regres
 Table~\ref{tab:test_cases} presents 30 representative verification test cases mapped directly to the automated E2E harness (\code{TC-01} through \code{TC-34}) and security/live-sync validations, recording exact inputs, expected outcomes, observed responses, and verification statuses.
 
 {\singlespacing\scriptsize
-\begin{longtable}{@{}P{0.06\textwidth} P{0.11\textwidth} P{0.20\textwidth} P{0.19\textwidth} P{0.24\textwidth} C{0.06\textwidth}@{}}
+\begin{longtable}{@{}P{0.065\textwidth} P{0.105\textwidth} P{0.19\textwidth} P{0.21\textwidth} P{0.22\textwidth} C{0.065\textwidth}@{}}
   \caption{Comprehensive System Test Cases Derived from Automated E2E and Security Verification.}
   \label{tab:test_cases} \\
   \toprule
@@ -39,20 +39,20 @@ Table~\ref{tab:test_cases} presents 30 representative verification test cases ma
   TC-03 & Auth (Neg) & Invalid credential rejection & \code{admin@edu} + wrong password & HTTP 401; rejected via \code{bcrypt.compare()} & Pass \\
   TC-04 & Auth & Stateless logout without token & \code{POST /api/auth/logout} & HTTP 200; \code{loggedOut: true} returned & Pass \\
   TC-05 & Admin & Create Program \& verify list & \code{POST /academic/programs} & HTTP 201; persisted in \code{programs} table & Pass \\
-  TC-06 & Admin & Create Dept linked to Program & \code{POST /academic/departments} & HTTP 201; valid FK to \code{program\_id} & Pass \\
+  TC-06 & Admin & Create Dept linked to Program & \apiurl{POST /academic/departments} & HTTP 201; valid FK to \code{program\_id} & Pass \\
   TC-07 & Admin & Create Academic Session & \code{POST /academic/sessions} & HTTP 201; date bounds \& status stored & Pass \\
   TC-08 & Admin & Create Batch (Program + Session) & \code{POST /academic/batches} & HTTP 201; batch code persisted with FKs & Pass \\
   TC-09 & Admin & Create Course \& Week 1 Syllabus & \code{POST /courses} + \code{/syllabus} & HTTP 201; sub-topics array stored cleanly & Pass \\
   TC-10 & Users & Create Teacher \& list directory & \code{POST /users/teachers} & HTTP 201; dual insert into \code{users}/\code{teachers} & Pass \\
   TC-11 & Users & Create Student in QA Batch & \code{POST /users/students} & HTTP 201; unique \code{roll\_no} bound to batch & Pass \\
   TC-12 & Onboarding & Roll lookup + bad/good OTP test & Wrong OTP then valid 6-digit OTP & Bad OTP $\rightarrow$ HTTP 400; valid OTP $\rightarrow$ Verified & Pass \\
-  TC-13 & Onboarding & Submit 6 docs, block login, approve & Submit $\rightarrow$ Login $\rightarrow$ Admin Approve & Unapproved login $\rightarrow$ HTTP 403; Approve $\rightarrow$ 200 & Pass \\
+  TC-13 & Onboarding & Submit 6 docs, block login, approve & Submit $\rightarrow$ Login $\rightarrow$ Approve & Unapproved login $\rightarrow$ HTTP 403; Approve $\rightarrow$ 200 & Pass \\
   TC-14 & Admin & Allocate Classroom + 2 Schedules & \code{POST /admin/classrooms} & HTTP 201; bound course, batch, teacher, room & Pass \\
   TC-15 & Teacher & Teacher login \& roster scoping & \code{GET /teacher/dashboard} & Returns only assigned classroom \& students & Pass \\
   TC-16 & Materials & Binary PDF upload \& slide sync & \code{POST /upload} + \code{PUT /slide-state} & File written to \code{uploads/}; slide 12/20 saved & Pass \\
   TC-17 & Live Class & Create session, mark att \& syllabus & \code{POST /sessions}, \code{/attendance} & Present=1 persisted; syllabus marked \code{done} & Pass \\
-  TC-18 & Coursework & Create Assignment (20 marks) & \code{POST /teacher/assignments} & HTTP 201; persisted and visible to batch & Pass \\
-  TC-19 & Coursework & Create Class Test CT-1 (25 marks) & \code{POST /teacher/tests} & HTTP 201; room joined from \code{classrooms} & Pass \\
+  TC-18 & Coursework & Create Assignment (20 marks) & \apiurl{POST /teacher/assignments} & HTTP 201; persisted and visible to batch & Pass \\
+  TC-19 & Coursework & Create Class Test CT-1 (25 marks) & \apiurl{POST /teacher/tests} & HTTP 201; room joined from \code{classrooms} & Pass \\
   TC-20 & Student & Approved student login \& reads & Login with custom onboarding pwd & HTTP 200; sees slide 12/20 \& 100\% att & Pass \\
   TC-21 & Student & Upload solution PDF \& submit & \apiurl{POST /upload} + \apiurl{/assignments/:id/submit} & Disk \apiurl{/uploads/...} URL stored (no blob URL) & Pass \\
   TC-22 & Grading & Teacher grades submission (18.5/20) & \apiurl{POST /teacher/results} & Marks \& qualitative feedback saved cleanly & Pass \\
@@ -63,7 +63,7 @@ Table~\ref{tab:test_cases} presents 30 representative verification test cases ma
   TC-27 & Live Sync & 6-digit PIN check-in \& poll vote & Generate PIN $\rightarrow$ Student Check-In & Unexpired PIN marks \code{present}; 1 vote/student & Pass \\
   TC-28 & Security & Cross-teacher classroom edit block & Teacher B mutates Teacher A class & HTTP 403 Forbidden via \code{ownership.ts} & Pass \\
   TC-29 & Verify & Valid vs tampered HMAC transcript & Valid \code{SC-ROLL-SIG} vs altered sig & Valid $\rightarrow$ 200 live CGPA; tampered $\rightarrow$ 403 & Pass \\
-  TC-30 & Profile/Pwd & Student password rotate \& cleanup & \code{POST /change-password} + Cascade Del & Re-login passes; all QA rows cleanly purged & Pass \\
+  TC-30 & Profile/Pwd & Student password rotate \& cleanup & \apiurl{POST /change-password} & Re-login passes; QA rows purged & Pass \\
 \end{longtable}}
 
 \section{API Behavior and Performance Evaluation}

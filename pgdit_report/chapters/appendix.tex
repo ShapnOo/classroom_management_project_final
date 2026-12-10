@@ -14,7 +14,7 @@ This appendix documents the exact steps required to provision, configure, build,
   \item \textbf{Git \& Bash:} Standard POSIX shell for executing the unified launcher (\code{./start.sh}).
 \end{itemize}
 
-\section{Environment Configuration (\code{backend/.env})}
+\section{Environment Configuration (\texorpdfstring{\code{backend/.env}}{backend/.env})}
 Copy \code{backend/.env.example} to \code{backend/.env} and configure database credentials and JWT signing secrets:
 
 \begin{lstlisting}[language=bash, caption={Backend Environment Template (\code{backend/.env.example}).}, numbers=none]
@@ -108,9 +108,9 @@ On first startup against an empty database, \code{initDatabase()} deterministica
   \vspace{0.35cm}
   {\footnotesize\singlespacing
   \begin{tabular}{rl}
-    \textbf{Group Lead:}          & \StudentOneName\ (ID: \StudentOneID) \\
-    \textbf{Team Member:}         & \StudentTwoName\ (ID: \StudentTwoID) \\
-    \textbf{Session:}             & \StudentSession \\
+    \textbf{Student 1:}           & \StudentOneName\ (ID: \StudentOneID) \\
+    \textbf{Student 2:}           & \StudentTwoName\ (ID: \StudentTwoID) \\
+    \textbf{Batch \& Intake:}     & \StudentSession \\
     \textbf{Measured Similarity:} & \underline{\hspace{2.6cm}} \% \quad (Threshold: $<$ 25\%) \\
     \textbf{Verification Tool:}   & Turnitin / Institutional Plagiarism Checker \\
     \textbf{Verification Date:}   & \underline{\hspace{3.4cm}} \\
