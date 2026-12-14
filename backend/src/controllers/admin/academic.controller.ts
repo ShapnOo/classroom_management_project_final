@@ -482,12 +482,18 @@ export const getPromotionQueue = async (req: Request, res: Response) => {
 export const getNonPromotedStudents = async (req: Request, res: Response) => {
   try {
     const { rows } = await pool.query(`
-      SELECT s.*, u.name, u.email, u.phone, b.name as batch_name, b.code as batch_code
+      SELECT s.id, s.roll_no as roll_number, s.name, s.email, s.phone,
+             s.status, s.batch_id, b.name as batch_name, b.code as batch_code,
+             CASE
+               WHEN s.status = 'Improvement' THEN 'Pending course improvement exam'
+               WHEN s.status = 'Semester Gap' THEN 'Approved academic leave / gap'
+               WHEN s.status = 'Dropped' THEN 'Course / semester dropped'
+               ELSE 'Retained on hold pending clearance'
+             END as reason
       FROM students s
-      JOIN users u ON s.user_id = u.id
       LEFT JOIN batches b ON s.batch_id = b.id
       WHERE s.status IN ('On Hold', 'Semester Gap', 'Dropped', 'Improvement', 'Inactive')
-      ORDER BY u.name ASC
+      ORDER BY s.roll_no ASC
     `);
 
     sendSuccess(res, rows, "Non-promoted students retrieved successfully");
