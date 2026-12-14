@@ -1,5 +1,11 @@
 import type { Metadata } from "next";
-import { Inter, UnifrakturMaguntia, EB_Garamond, Great_Vibes } from "next/font/google";
+import {
+  Inter,
+  UnifrakturMaguntia,
+  EB_Garamond,
+  Cormorant_Garamond,
+  Merienda,
+} from "next/font/google";
 import "./globals.css";
 
 const inter = Inter({
@@ -20,9 +26,16 @@ const garamond = EB_Garamond({
   subsets: ["latin"],
 });
 
-const scriptFont = Great_Vibes({
-  weight: "400",
-  variable: "--font-script",
+const cormorant = Cormorant_Garamond({
+  weight: ["500", "600", "700"],
+  style: ["normal", "italic"],
+  variable: "--font-cormorant",
+  subsets: ["latin"],
+});
+
+const chancery = Merienda({
+  weight: ["500", "600", "700"],
+  variable: "--font-chancery",
   subsets: ["latin"],
 });
 
@@ -35,7 +48,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${blackletter.variable} ${garamond.variable} ${scriptFont.variable} h-full antialiased`}
+      className={`${inter.variable} ${blackletter.variable} ${garamond.variable} ${cormorant.variable} ${chancery.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col font-sans" suppressHydrationWarning>{children}</body>

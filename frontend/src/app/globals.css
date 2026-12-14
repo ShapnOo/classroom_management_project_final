@@ -4,7 +4,8 @@
   --font-sans: var(--font-inter);
   --font-blackletter: var(--font-blackletter), "Times New Roman", serif;
   --font-garamond: var(--font-garamond), Georgia, serif;
-  --font-script: var(--font-script), Georgia, cursive;
+  --font-cormorant: var(--font-cormorant), Georgia, serif;
+  --font-chancery: var(--font-chancery), Georgia, serif;
 
   --color-primary-50: #eff6ff;
   --color-primary-100: #dbeafe;

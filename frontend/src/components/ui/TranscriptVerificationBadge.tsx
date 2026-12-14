@@ -35,11 +35,11 @@ export default function TranscriptVerificationBadge({
     const fullUrl = `${origin}/verify/transcript/${encodeURIComponent(verificationCode)}`;
 
     QRCode.toDataURL(fullUrl, {
-      width: 240,
+      width: 260,
       margin: 2,
-      errorCorrectionLevel: "M",
+      errorCorrectionLevel: "H",
       color: {
-        dark: "#0f172a",
+        dark: "#0c2340",
         light: "#ffffff",
       },
     })
@@ -67,28 +67,48 @@ export default function TranscriptVerificationBadge({
     }
   };
 
-  if (variant === "inline") {
-    return (
-      <div className="border border-slate-300 rounded-lg bg-slate-50/70 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <div className="w-20 h-20 aspect-square rounded-lg bg-white border border-slate-300 p-1 shrink-0 flex items-center justify-center">
-            {qrDataUrl ? (
+  const qrBlock = (sizeClass: string) => (
+    <div className="rounded-xl border border-[#0c2340]/20 bg-white shadow-xs overflow-hidden shrink-0">
+      <div className="bg-[#0c2340] px-2 py-0.5 text-center border-b border-amber-400/70">
+        <span className="text-[7.5px] font-bold uppercase tracking-[0.16em] text-amber-300">
+          Scan To Verify
+        </span>
+      </div>
+      <div className="p-1.5 flex items-center justify-center bg-white">
+        <div className={`relative ${sizeClass}`}>
+          {qrDataUrl ? (
+            <>
               <img
                 src={qrDataUrl}
                 alt={`Verification QR code for ${studentName || verificationCode}`}
-                className="w-full h-full object-contain"
+                className="w-full h-full object-contain rounded"
               />
-            ) : (
-              <QrCode className="w-8 h-8 text-slate-400" />
-            )}
-          </div>
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                <div className="w-5 h-5 rounded-full bg-white p-0.5 shadow-2xs ring-1 ring-[#0c2340]/25 flex items-center justify-center">
+                  <img src="/JU_logo.png" alt="" className="w-full h-full object-contain" />
+                </div>
+              </div>
+            </>
+          ) : (
+            <QrCode className="w-full h-full p-3 text-slate-400" />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
+  if (variant === "inline") {
+    return (
+      <div className="border border-[#0c2340]/25 rounded-xl bg-gradient-to-r from-[#faf8f0] via-white to-[#f6f3e7] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          {qrBlock("w-18 h-18")}
           <div className="space-y-1">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#0c2340] flex items-center gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
               Cryptographic Verification Seal (HMAC-SHA256)
             </p>
             <p className="text-[11px] text-slate-600 font-mono">
-              Verification No: <strong className="text-slate-950 select-all">{verificationCode}</strong>
+              Verification No: <strong className="text-[#0c2340] select-all">{verificationCode}</strong>
             </p>
             <p className="text-[10px] text-slate-500">
               Scan the QR code or enter the Verification Number at <span className="font-mono">/verify/transcript</span> to authenticate.
@@ -117,7 +137,7 @@ export default function TranscriptVerificationBadge({
           <Link
             href={verifyPath}
             target="_blank"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-[11px] font-bold transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0c2340] hover:bg-[#13355c] text-white text-[11px] font-bold transition-colors"
           >
             <ExternalLink className="w-3.5 h-3.5" /> Verify Record
           </Link>
@@ -127,27 +147,17 @@ export default function TranscriptVerificationBadge({
   }
 
   return (
-    <div className="bg-white rounded-xl border border-emerald-200 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-2xs">
+    <div className="bg-gradient-to-r from-[#faf8f0] via-white to-[#f6f3e7] rounded-xl border border-[#0c2340]/20 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-2xs">
       <div className="flex items-center gap-4">
-        <div className="w-24 h-24 aspect-square rounded-xl bg-white border-2 border-emerald-100 p-1.5 shrink-0 shadow-xs flex items-center justify-center">
-          {qrDataUrl ? (
-            <img
-              src={qrDataUrl}
-              alt={`Transcript verification QR code for ${verificationCode}`}
-              className="w-full h-full object-contain"
-            />
-          ) : (
-            <QrCode className="w-10 h-10 text-emerald-600/50" />
-          )}
-        </div>
+        {qrBlock("w-20 h-20")}
 
         <div className="space-y-1.5 min-w-0">
-          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold uppercase tracking-wider">
-            <ShieldCheck className="w-3 h-3" /> Official Cryptographic Transcript Seal
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#0c2340] text-amber-300 text-[10px] font-bold uppercase tracking-wider">
+            <ShieldCheck className="w-3 h-3 text-emerald-300" /> Official Cryptographic Transcript Seal
           </div>
           <p className="text-xs text-slate-700 font-mono break-all">
             Verification No:{" "}
-            <strong className="text-emerald-800 font-bold select-all">{verificationCode}</strong>
+            <strong className="text-[#0c2340] font-bold select-all">{verificationCode}</strong>
           </p>
           <p className="text-[11px] text-slate-500">
             Verify by scanning this QR code or entering the Verification Number at the public verification portal.
@@ -159,7 +169,7 @@ export default function TranscriptVerificationBadge({
         <button
           type="button"
           onClick={handleCopyCode}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors"
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors"
         >
           {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
           {copied ? "Copied!" : "Copy Number"}
@@ -169,7 +179,7 @@ export default function TranscriptVerificationBadge({
           <a
             href={qrDataUrl}
             download={`transcript-qr-${verificationCode}.png`}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors"
           >
             <Download className="w-3.5 h-3.5" /> Download QR
           </a>
@@ -178,7 +188,7 @@ export default function TranscriptVerificationBadge({
         <Link
           href={verifyPath}
           target="_blank"
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold transition-colors"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0c2340] hover:bg-[#13355c] text-white text-xs font-bold transition-colors"
         >
           <ExternalLink className="w-3.5 h-3.5" /> Verify Public Record
         </Link>
