@@ -5,11 +5,15 @@ import { useStore } from "@/lib/store";
 import { useRouter } from "next/navigation";
 import {
   FileText, Search, Printer, Download, ArrowLeft,
-  Award, Sliders, ChevronRight, Filter, BookOpen, CheckCircle
+  Award, Sliders, ChevronRight, Filter, BookOpen, CheckCircle, ScrollText
 } from "lucide-react";
 import { TableSkeleton } from "@/components/ui/Skeleton";
 
 import { api } from "@/lib/api";
+import TranscriptVerificationBadge from "@/components/ui/TranscriptVerificationBadge";
+import JUOfficialTranscript from "@/components/documents/JUOfficialTranscript";
+import JUOfficialCertificate from "@/components/documents/JUOfficialCertificate";
+import { printWithOrientation } from "@/components/documents/printHelper";
 
 function getLetterGrade(score: number): { grade: string; gpa: number } {
   if (score >= 80) return { grade: "A+", gpa: 4.00 };
@@ -78,7 +82,9 @@ export default function AdminStudentTranscripts({ initialStudentId }: AdminStude
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(initialStudentId || null);
   const [search, setSearch] = useState("");
   const [selectedBatchId, setSelectedBatchId] = useState<string>("all");
-  const [activeMode, setActiveMode] = useState<"detailed" | "summary">("detailed");
+  const [activeMode, setActiveMode] = useState<
+    "detailed" | "summary" | "ju_transcript" | "ju_certificate"
+  >("detailed");
 
   const [apiTranscriptData, setApiTranscriptData] = useState<any>(null);
   const [isTranscriptLoading, setIsTranscriptLoading] = useState(false);
@@ -228,7 +234,7 @@ export default function AdminStudentTranscripts({ initialStudentId }: AdminStude
   };
 
   const handlePrint = () => {
-    window.print();
+    printWithOrientation(activeMode === "ju_certificate" ? "landscape" : "portrait");
   };
 
   const handleExportCSV = () => {
@@ -384,7 +390,10 @@ export default function AdminStudentTranscripts({ initialStudentId }: AdminStude
             onClick={handlePrint}
             className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 shadow-2xs"
           >
-            <Printer className="w-3.5 h-3.5" /> Print Official Transcript
+            <Printer className="w-3.5 h-3.5" />
+            {activeMode === "ju_certificate"
+              ? "Print Degree Certificate (Landscape)"
+              : "Print Official Transcript"}
           </button>
           <button
             onClick={handleExportCSV}
@@ -396,32 +405,94 @@ export default function AdminStudentTranscripts({ initialStudentId }: AdminStude
       </div>
 
       {/* Mode Navigation Tabs (Hidden on Print) */}
-      <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-xl border border-slate-200 print:hidden">
+      <div className="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200 print:hidden">
         <button
           onClick={() => setActiveMode("detailed")}
-          className={`flex-1 py-2 px-3 rounded-lg text-xs font-medium transition-all flex items-center justify-center gap-2 ${
+          className={`flex-1 min-w-[180px] py-2 px-3 rounded-lg text-xs font-medium transition-all flex items-center justify-center gap-2 ${
             activeMode === "detailed"
               ? "bg-white text-slate-900 shadow-2xs border border-slate-200"
               : "text-slate-600 hover:text-slate-900"
           }`}
         >
           <Sliders className="w-3.5 h-3.5 text-slate-600" />
-          Detailed Continuous Assessment Breakdown (CT, Assn, Proj, Att & Exams)
+          Detailed Continuous Breakdown
         </button>
         <button
           onClick={() => setActiveMode("summary")}
-          className={`flex-1 py-2 px-3 rounded-lg text-xs font-medium transition-all flex items-center justify-center gap-2 ${
+          className={`flex-1 min-w-[170px] py-2 px-3 rounded-lg text-xs font-medium transition-all flex items-center justify-center gap-2 ${
             activeMode === "summary"
               ? "bg-white text-slate-900 shadow-2xs border border-slate-200"
               : "text-slate-600 hover:text-slate-900"
           }`}
         >
           <Award className="w-3.5 h-3.5 text-slate-600" />
-          Official Marks & CGPA Grade Sheet
+          Semester CGPA Sheet
+        </button>
+        <button
+          onClick={() => setActiveMode("ju_transcript")}
+          className={`flex-1 min-w-[170px] py-2 px-3 rounded-lg text-xs font-medium transition-all flex items-center justify-center gap-2 ${
+            activeMode === "ju_transcript"
+              ? "bg-white text-emerald-800 font-semibold shadow-2xs border border-emerald-200"
+              : "text-slate-600 hover:text-slate-900"
+          }`}
+        >
+          <ScrollText className="w-3.5 h-3.5" />
+          JU Official Transcript
+        </button>
+        <button
+          onClick={() => setActiveMode("ju_certificate")}
+          className={`flex-1 min-w-[170px] py-2 px-3 rounded-lg text-xs font-medium transition-all flex items-center justify-center gap-2 ${
+            activeMode === "ju_certificate"
+              ? "bg-white text-amber-800 font-semibold shadow-2xs border border-amber-200"
+              : "text-slate-600 hover:text-slate-900"
+          }`}
+        >
+          <Award className="w-3.5 h-3.5" />
+          JU Degree Certificate
         </button>
       </div>
 
+      {activeMode === "ju_transcript" && (
+        <JUOfficialTranscript
+          student={{
+            name: selectedStudent?.name || "Student",
+            rollNo: selectedStudent?.rollNo || "—",
+            degreeName: studentProgram?.name || "Bachelor of Science in Computer Science & Engineering",
+            sessionName: studentBatch?.name || "Spring 2026",
+            registrationNo: `JU-2022-CSE-${selectedStudent?.rollNo?.slice(-3) || "001"}`,
+            cgpa: String(transcriptSummary.cgpa || "0.00"),
+            completedCredits: Number(transcriptSummary.totalCredits || 0),
+            requiredCredits: Math.max(Number(transcriptSummary.totalCredits || 0), 140),
+            verificationCode: apiTranscriptData?.verificationCode,
+          }}
+          courses={studentCoursesEvaluation.map((c: any) => ({
+            courseCode: c.code,
+            courseTitle: c.title,
+            credits: Number(c.credits || 3),
+            letterGrade: c.letterGrade || "F",
+            gradePoint: Number(c.gradePoint || 0),
+            semester: c.semester,
+          }))}
+        />
+      )}
+
+      {activeMode === "ju_certificate" && (
+        <JUOfficialCertificate
+          student={{
+            name: selectedStudent?.name || "Student",
+            rollNo: selectedStudent?.rollNo || "—",
+            degreeName: studentProgram?.name || "Bachelor of Science in Computer Science & Engineering",
+            sessionName: studentBatch?.name || "Spring 2026",
+            registrationNo: `JU-CSE-${selectedStudent?.rollNo || "001"}`,
+            cgpa: String(transcriptSummary.cgpa || "0.00"),
+            completedCredits: Number(transcriptSummary.totalCredits || 0),
+            verificationCode: apiTranscriptData?.verificationCode,
+          }}
+        />
+      )}
+
       {/* ── OFFICIAL DOCUMENT CONTAINER ── */}
+      {(activeMode === "detailed" || activeMode === "summary") && (
       <div className="bg-white rounded-xl border border-slate-300 p-8 shadow-2xs space-y-5 print:border-none print:shadow-none print:p-0 font-sans">
 
         {/* Official Header */}
@@ -623,6 +694,15 @@ export default function AdminStudentTranscripts({ initialStudentId }: AdminStude
           </div>
         </div>
 
+        {/* Cryptographic Verification QR & Serial Number Seal */}
+        {apiTranscriptData?.verificationCode && (
+          <TranscriptVerificationBadge
+            verificationCode={apiTranscriptData.verificationCode}
+            studentName={selectedStudent?.name}
+            variant="inline"
+          />
+        )}
+
         {/* Official Signatures & Seal Area */}
         <div className="pt-12 grid grid-cols-3 gap-6 text-center text-[11px] text-slate-700 font-normal border-t border-slate-300">
           <div>
@@ -640,6 +720,7 @@ export default function AdminStudentTranscripts({ initialStudentId }: AdminStude
         </div>
 
       </div>
+      )}
 
     </div>
   );

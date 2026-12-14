@@ -14,10 +14,14 @@ import {
   TrendingUp,
   Percent,
   RefreshCw,
-  Sparkles
+  Sparkles,
+  ScrollText,
 } from "lucide-react";
 import { useState, useEffect, useMemo } from "react";
-import Link from "next/link";
+import TranscriptVerificationBadge from "@/components/ui/TranscriptVerificationBadge";
+import JUOfficialTranscript from "@/components/documents/JUOfficialTranscript";
+import JUOfficialCertificate from "@/components/documents/JUOfficialCertificate";
+import { printWithOrientation } from "@/components/documents/printHelper";
 import {
   ResponsiveContainer,
   AreaChart,
@@ -46,6 +50,7 @@ export default function StudentResults() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedSemester, setSelectedSemester] = useState("All");
+  const [docView, setDocView] = useState<"overview" | "ju_transcript" | "ju_certificate">("overview");
 
   useEffect(() => {
     loadResults();
@@ -139,37 +144,70 @@ export default function StudentResults() {
     return "bg-rose-100 text-rose-800 border-rose-200";
   };
 
+  const handlePrintOfficial = (target: "ju_transcript" | "ju_certificate") => {
+    setDocView(target);
+    setTimeout(() => {
+      printWithOrientation(target === "ju_certificate" ? "landscape" : "portrait");
+    }, 100);
+  };
+
   if (loading && !resultsData) {
     return <TableSkeleton rows={7} cols={6} />;
   }
 
+  const officialStudentInfo = {
+    name: resultsData?.student?.name || "Student",
+    rollNo: resultsData?.student?.roll_no || resultsData?.student?.student_id || "—",
+    degreeName:
+      resultsData?.student?.program_name ||
+      "Bachelor of Science in Computer Science & Engineering",
+    sessionName:
+      resultsData?.student?.batch_name || resultsData?.student?.batch_code || "Spring 2026",
+    registrationNo: `JU-CSE-${resultsData?.student?.roll_no || "001"}`,
+    cgpa,
+    completedCredits: Number(totalCredits || 0),
+    requiredCredits: Math.max(Number(totalCredits || 0), 140),
+    verificationCode: resultsData?.verificationCode,
+  };
+
+  const officialTranscriptCourses = transcripts.map((t: any) => ({
+    courseCode: t.course_code || t.code || "",
+    courseTitle: t.course_title || t.title || "",
+    credits: Number(t.course_credits ?? t.credits ?? 3),
+    letterGrade: t.letter_grade || t.letterGrade || "F",
+    gradePoint: Number(t.grade_point ?? t.gradePoint ?? 0),
+    semester: t.semester,
+  }));
+
   return (
-    <div className="w-full mx-auto space-y-6 pb-12 animate-in fade-in duration-300 print:p-0 print:space-y-4">
-      {/* ── Print-Only Official Transcript Header ────────────────────────────── */}
-      <div className="hidden print:block border-b-2 border-slate-900 pb-3 mb-4">
-        <div className="flex items-start justify-between">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
-              Jahangirnagar University • Department of Computer Science & Engineering
-            </p>
-            <h1 className="text-lg font-extrabold text-slate-900">
-              Official Academic Transcript
-            </h1>
-            {resultsData?.student && (
-              <p className="text-xs text-slate-700 mt-1">
-                Student: <strong>{resultsData.student.name}</strong> • Roll:{" "}
-                <strong>{resultsData.student.roll_no || resultsData.student.student_id || "-"}</strong> • Batch:{" "}
-                <strong>{resultsData.student.batch_code || resultsData.student.batch_name || "-"}</strong>
+    <div className="w-full mx-auto space-y-6 pb-12 animate-in fade-in duration-300 print:p-0 print:m-0 print:space-y-0">
+      {/* ── Print-Only Official Transcript Header (Overview fallback) ──────── */}
+      {docView === "overview" && (
+        <div className="hidden print:block border-b-2 border-slate-900 pb-3 mb-4">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                Jahangirnagar University • Department of Computer Science & Engineering
               </p>
-            )}
-          </div>
-          <div className="text-right">
-            <p className="text-xs font-bold text-slate-900">CGPA: {cgpa} / 4.00</p>
-            <p className="text-[11px] text-slate-600">Credits Earned: {totalCredits}</p>
-            <p className="text-[10px] text-slate-500">Printed: {new Date().toLocaleDateString("en-GB")}</p>
+              <h1 className="text-lg font-extrabold text-slate-900">
+                Official Academic Transcript
+              </h1>
+              {resultsData?.student && (
+                <p className="text-xs text-slate-700 mt-1">
+                  Student: <strong>{resultsData.student.name}</strong> • Roll:{" "}
+                  <strong>{resultsData.student.roll_no || resultsData.student.student_id || "-"}</strong> • Batch:{" "}
+                  <strong>{resultsData.student.batch_code || resultsData.student.batch_name || "-"}</strong>
+                </p>
+              )}
+            </div>
+            <div className="text-right">
+              <p className="text-xs font-bold text-slate-900">CGPA: {cgpa} / 4.00</p>
+              <p className="text-[11px] text-slate-600">Credits Earned: {totalCredits}</p>
+              <p className="text-[10px] text-slate-500">Printed: {new Date().toLocaleDateString("en-GB")}</p>
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* ── Page Header ─────────────────────────────────────────────────────── */}
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-4 border-b border-slate-200 print:hidden">
@@ -179,33 +217,97 @@ export default function StudentResults() {
             Official Academic Transcript & Results
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Semester-by-semester continuous evaluation breakdown, CGPA, and letter grades
+            Semester-by-semester continuous evaluation breakdown, official JU transcript, and degree certificate
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 w-full md:w-auto">
-          {/* Search Box */}
-          <div className="relative flex-1 md:w-64">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Search course code or title..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-brand-dark/20 focus:border-brand-dark transition-all placeholder:text-slate-400 shadow-xs"
-            />
-          </div>
+        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+          {docView === "overview" && (
+            <div className="relative flex-1 md:w-56">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Search course code or title..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-brand-dark/20 focus:border-brand-dark transition-all placeholder:text-slate-400 shadow-xs"
+              />
+            </div>
+          )}
 
           <button
             type="button"
-            onClick={() => window.print()}
-            className="px-3 py-2 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors"
+            onClick={() => handlePrintOfficial("ju_transcript")}
+            className="px-3 py-2 bg-slate-900 text-white hover:bg-slate-800 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors"
           >
-            <Printer className="w-4 h-4 text-slate-500" />
-            <span className="hidden sm:inline">Print Transcript</span>
+            <Printer className="w-3.5 h-3.5" />
+            <span>Print Transcript</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handlePrintOfficial("ju_certificate")}
+            className="px-3 py-2 bg-emerald-700 text-white hover:bg-emerald-600 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors"
+          >
+            <Award className="w-3.5 h-3.5" />
+            <span>Print Certificate</span>
           </button>
         </div>
       </div>
+
+      {/* ── Document Mode Switcher ─────────────────────────────────────────── */}
+      <div className="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200 print:hidden">
+        <button
+          type="button"
+          onClick={() => setDocView("overview")}
+          className={`flex-1 min-w-[170px] py-2 px-3 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-2 ${
+            docView === "overview"
+              ? "bg-white text-slate-900 shadow-2xs border border-slate-200"
+              : "text-slate-600 hover:text-slate-900"
+          }`}
+        >
+          <BarChart3 className="w-3.5 h-3.5" />
+          Analytics &amp; Course Grades
+        </button>
+        <button
+          type="button"
+          onClick={() => setDocView("ju_transcript")}
+          className={`flex-1 min-w-[170px] py-2 px-3 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-2 ${
+            docView === "ju_transcript"
+              ? "bg-white text-emerald-800 shadow-2xs border border-emerald-200"
+              : "text-slate-600 hover:text-slate-900"
+          }`}
+        >
+          <ScrollText className="w-3.5 h-3.5" />
+          Official JU Transcript (A4 Portrait)
+        </button>
+        <button
+          type="button"
+          onClick={() => setDocView("ju_certificate")}
+          className={`flex-1 min-w-[170px] py-2 px-3 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-2 ${
+            docView === "ju_certificate"
+              ? "bg-white text-amber-800 shadow-2xs border border-amber-200"
+              : "text-slate-600 hover:text-slate-900"
+          }`}
+        >
+          <Award className="w-3.5 h-3.5" />
+          Degree Certificate (A4 Landscape)
+        </button>
+      </div>
+
+      {docView === "ju_transcript" && (
+        <JUOfficialTranscript
+          student={officialStudentInfo}
+          courses={officialTranscriptCourses}
+        />
+      )}
+
+      {docView === "ju_certificate" && (
+        <JUOfficialCertificate student={officialStudentInfo} />
+      )}
+
+      {docView === "overview" && (
+        <div className="space-y-6">
 
       {/* ── CGPA & Academic Standing Hero Grid ───────────────────────────────── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -485,27 +587,12 @@ export default function StudentResults() {
         </p>
       </div>
 
-      {/* ── Cryptographic Verification Seal (Printable & Shareable) ─────────── */}
-      {resultsData?.verificationCode && (
-        <div className="bg-white rounded-xl border border-emerald-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-5 h-5 text-emerald-700" />
-            </div>
-            <div>
-              <p className="text-xs font-bold text-slate-900">Official Cryptographic Transcript Seal</p>
-              <p className="text-[11px] text-slate-500 font-mono">
-                Verification Code: <strong className="text-emerald-700">{resultsData.verificationCode}</strong>
-              </p>
-            </div>
-          </div>
-          <Link
-            href={`/verify/transcript/${encodeURIComponent(resultsData.verificationCode)}`}
-            target="_blank"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold print:hidden w-fit"
-          >
-            <ShieldCheck className="w-3.5 h-3.5" /> Verify Public Record
-          </Link>
+      {/* ── Cryptographic Verification QR & Serial Number Seal ──────────────── */}
+      <TranscriptVerificationBadge
+        verificationCode={resultsData?.verificationCode}
+        studentName={resultsData?.student?.name}
+      />
+
         </div>
       )}
 

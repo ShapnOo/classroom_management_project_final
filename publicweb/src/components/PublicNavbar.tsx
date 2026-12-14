@@ -6,9 +6,9 @@ import { ShieldCheck, LogIn, Menu, X, ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 
-const LMS_LOGIN_URL = process.env.NEXT_PUBLIC_LMS_URL
-  ? `${process.env.NEXT_PUBLIC_LMS_URL}/auth/login`
-  : "http://localhost:3000/auth/login";
+const LMS_BASE_URL = process.env.NEXT_PUBLIC_LMS_URL || "http://localhost:3000";
+const LMS_LOGIN_URL = `${LMS_BASE_URL}/auth/login`;
+const LMS_VERIFY_URL = `${LMS_BASE_URL}/verify/transcript`;
 
 export function PublicNavbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -74,6 +74,14 @@ export function PublicNavbar() {
             >
               Contact
             </Link>
+            <a
+              href={LMS_VERIFY_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-emerald-800 hover:text-emerald-950 font-bold transition-colors whitespace-nowrap"
+            >
+              Verify Transcript
+            </a>
           </nav>
 
           {/* Primary Actions */}
@@ -137,6 +145,15 @@ export function PublicNavbar() {
               <Link href="/#contact" onClick={() => setMobileMenuOpen(false)} className="py-2 px-3 hover:bg-slate-50 rounded-lg">
                 Contact
               </Link>
+              <a
+                href={LMS_VERIFY_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setMobileMenuOpen(false)}
+                className="py-2 px-3 hover:bg-emerald-50 text-emerald-800 font-bold rounded-lg"
+              >
+                Verify Transcript (QR / No.)
+              </a>
             </nav>
 
             <div className="flex flex-col gap-2 pt-2 border-t border-slate-100">

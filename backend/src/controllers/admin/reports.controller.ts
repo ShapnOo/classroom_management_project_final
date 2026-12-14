@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { pool } from "../../config/db.js";
 import { sendSuccess, sendError } from "../../utils/response.js";
 import { resolveTeacherId } from "../../utils/ownership.js";
+import { computeTranscriptCode } from "../public/verify.controller.js";
 import type { AuthenticatedRequest } from "../../middleware/auth.js";
 
 export const getDashboardStats = async (req: Request, res: Response) => {
@@ -172,6 +173,7 @@ export const getStudentTranscript = async (req: Request, res: Response) => {
         registrationNo: `JU-2022-CSE-${student.roll_no ? student.roll_no.slice(-3) : "001"}`,
         issueDate: new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }),
       },
+      verificationCode: computeTranscriptCode(student.roll_no),
       courses: coursesEvaluation,
       summary: {
         totalCredits: totalCredits.toFixed(1),
